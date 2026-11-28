@@ -47,6 +47,7 @@ static int g_config_size = 0;
 // pops supports up to 5 discs, but config is the same for all of them even if
 // it doesn't have to
 static int g_psiso_offsets[5] = {0, 0, 0, 0, 0};
+static u32 g_psiso_blocks[5] = {0, 0, 0, 0, 0};
 
 static int g_is_ef = 0;
 
@@ -258,6 +259,57 @@ static const char *force_path_on_ef(const char *file) {
     }
 }
 
+static u32 get_disc_blocks(SceUID fd, int disc, u32 psiso_offset, u32 restore_pos) {
+    u32 entries[0x200 / 4];
+    u32 count = 0;
+    u32 max = (PSISO_DATA_OFFSET - PSISO_INDEX_OFFSET) / 32;
+
+    if (g_psiso_blocks[disc]) {
+        return g_psiso_blocks[disc];
+    }
+
+    sceIoLseek32(fd, psiso_offset + PSISO_INDEX_OFFSET, PSP_SEEK_SET);
+    while (count < max) {
+        if (sceIoRead(fd, entries, sizeof(entries)) != sizeof(entries)) {
+            break;
+        }
+        int i;
+        for (i = 0; i < NELEMS(entries); i += 8) // 32-byte entries: offset, length, 6 reserved
+        {
+            if (entries[i + 1] == 0) {
+                goto done; // first unused entry ends the index
+            }
+            count++;
+        }
+    }
+done:
+    sceIoLseek32(fd, restore_pos, PSP_SEEK_SET);
+    g_psiso_blocks[disc] = count;
+    return count;
+}
+
+static inline u8 to_bcd(u32 v) {
+    return (u8)(((v / 10) % 10) << 4 | (v % 10));
+}
+
+// Replace the placeholder TOC lead-out (A2 point) with the real end of the disc.
+// buf points at PSISOIMG+0x400, so the A2 entry's MSF lives at buf+0x41B..0x41D.
+static int fix_placeholder_leadout(u8 *buf, u32 blocks) {
+    if (blocks == 0) {
+        return 0;
+    }
+    if (!(buf[0x41B] == 0x27 && buf[0x41C] == 0x19 && buf[0x41D] == 0x22 && buf[0x41E] == 0x41
+          && buf[0x41A] == buf[0x41F])) {
+        return 0;
+    }
+
+    u32 frames = blocks * PSISO_BLOCK_SECTORS + 150; // plus the 2 second pregap
+    buf[0x41B] = to_bcd(frames / (60 * 75));
+    buf[0x41C] = to_bcd((frames / 75) % 60);
+    buf[0x41D] = to_bcd(frames % 75);
+    return 1;
+}
+
 ////////////////////////////////////////////////////////////////////////////////
 // PATCHED IMPLEMENTATIONS
 ////////////////////////////////////////////////////////////////////////////////
@@ -420,6 +472,16 @@ static int sceIoReadPatched(SceUID fd, u8 *data, SceSize size) {
             break;
         }
 
+        // PSISOIMG header read: fill in a missing disc size (isosize + 0x100000 at +0x0C)
+        if (!g_is_official && g_psiso_offsets[i] == pos && res >= 0x10
+            && strncmp((char *)data, "PSISOIMG", 8) == 0 && *(u32 *)(data + 0x0C) == 0) {
+            u32 blocks = get_disc_blocks(fd, i, g_psiso_offsets[i], pos + res);
+            if (blocks) {
+                *(u32 *)(data + 0x0C) = blocks * PSISO_BLOCK_SIZE + PSISO_DATA_OFFSET;
+            }
+            break;
+        }
+
         // Emulator reads a huge chunk of data starting at PSISOIMG+0x400
         // More information about PSISOIMG: https://www.psdevwiki.com/psp/PSISOIMG0000
         u32 huge_chunk_read_pos = g_psiso_offsets[i] + 0x400;
@@ -458,6 +520,11 @@ static int sceIoReadPatched(SceUID fd, u8 *data, SceSize size) {
                     memcpy(data + 0xeb0, &libcrypt_magic, sizeof(libcrypt_magic));
                     logmsg("[INFO]: %s: Anti-libcrypt patch was applied.\n", __func__);
                 }
+            }
+
+            // replace a placeholder TOC lead-out with the disc's real length
+            if (!g_is_official && res >= 0x420) {
+                fix_placeholder_leadout(data, get_disc_blocks(fd, i, g_psiso_offsets[i], pos + res));
             }
         }
     }
