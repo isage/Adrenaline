@@ -29,7 +29,7 @@ jobs:
       - name: Install Dependencies
         run: |
          sudo apt-get update
-         sudo apt-get install build-essential cmake pkgconf libreadline8 libusb-0.1 libgpgme11t64 libarchive-tools fakeroot python3 wget
+         sudo apt-get install build-essential cmake pkgconf libreadline8 libusb-0.1 libgpgme45 libarchive-tools fakeroot python3 wget
 
       - name: Install Dependencies 2
         uses: dtolnay/rust-toolchain@master
