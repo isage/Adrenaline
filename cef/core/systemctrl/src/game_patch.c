@@ -241,16 +241,30 @@ static int wweModuleOnStart(SceModule *mod) {
     return 0;
 }
 
-// `DJMAX Portable Clazziquai Edition`: on Adrenaline the in-game background music, which the
-// game plays through sceVaudio (2048-sample blocks @ 44.1 kHz, i.e. 46.4 ms), comes out one
-// block late relative to the chart and the keysounds (SAS on a normal channel). The emulated
-// SRC path holds one more block than the real hardware does, so drop the first block of every
-// vaudio stream: the call returns immediately, as if the block had been queued.
-#define DJMAX_VAUDIO_NEW_STREAM 250000 // us without output that start a new stream
+// `DJMAX Portable Clazziquai Edition`: the game plays the in-game background music through
+// sceVaudio (2048-sample blocks @ 44.1 kHz, i.e. 46.4 ms), the keysounds through SAS on a
+// normal channel, and drives the chart with the system timer. On Adrenaline the emulated SRC
+// path queues one block more than the real hardware does, which shows up twice:
+// - a new track is heard one block late: drop its first block (return at once, as if the
+//   block had been queued). A new track is the first stream after a sceAudiocodecInit call.
+// - when the game pauses, that extra block keeps playing during the pause, so on resume the
+//   music would be one block early (worse after every pause): queue one block of silence
+//   before resuming.
+// A stream starts when output resumes after more than 250 ms without it.
+#define DJMAX_VAUDIO_BLOCK 2048
+#define DJMAX_VAUDIO_NEW_STREAM 250000
 
 static int (*_sceVaudioOutputBlocking)(int vol, void *buf) = NULL;
+static int (*_sceAudiocodecInit)(unsigned long *buf, int type) = NULL;
+static u32 *g_va_silence = NULL;
 static u32 g_va_last = 0;
 static int g_va_started = 0;
+static int g_va_new_track = 1;
+
+static int sceAudiocodecInitPatched_DJMAX(unsigned long *buf, int type) {
+    g_va_new_track = 1;
+    return _sceAudiocodecInit(buf, type);
+}
 
 static int sceVaudioOutputBlockingPatched_DJMAX(int vol, void *buf) {
     u32 now = sceKernelGetSystemTimeLow();
@@ -258,9 +272,17 @@ static int sceVaudioOutputBlockingPatched_DJMAX(int vol, void *buf) {
     g_va_started = 1;
 
     int res;
-    if (new_stream && buf != NULL) {
-        res = 2048; // skip the first block
+    if (new_stream && buf != NULL && g_va_new_track) {
+        // New track: skip the first block
+        g_va_new_track = 0;
+        res = DJMAX_VAUDIO_BLOCK;
     } else {
+        if (new_stream && buf != NULL && g_va_silence != NULL) {
+            // Resume after a pause: compensate the block played during the pause
+            int k1 = pspSdkSetK1(0);
+            _sceVaudioOutputBlocking(vol, g_va_silence);
+            pspSdkSetK1(k1);
+        }
         res = _sceVaudioOutputBlocking(vol, buf);
     }
 
@@ -275,6 +297,15 @@ static int djmaxClazziquaiModuleOnStart(SceModule *mod) {
             sctrlHENPatchSyscall(_sceVaudioOutputBlocking, sceVaudioOutputBlockingPatched_DJMAX);
             sctrlFlushCache();
             logmsg3("[INFO]: %s: sceVaudioOutputBlocking patched\n", __func__);
+        }
+
+    } else if (_sceAudiocodecInit == NULL) {
+        u32 fn = sctrlHENFindFunctionInMod(mod, "sceAudiocodec", 0x5B37EB1D);
+        if (fn != 0) {
+            _sceAudiocodecInit = (void *)fn;
+            sctrlHENPatchSyscall(_sceAudiocodecInit, sceAudiocodecInitPatched_DJMAX);
+            sctrlFlushCache();
+            logmsg3("[INFO]: %s: sceAudiocodecInit patched (%s)\n", __func__, mod->modname);
         }
     }
 
@@ -393,6 +424,11 @@ void PatchGameByTitleId(void) {
 
     } else if (strcasecmp("ULKS46190", title_id) == 0 || strcasecmp("ULKS46191", title_id) == 0) {
         // Fix BGM/keysound desync on `DJMAX Portable Clazziquai Edition`
+        g_va_silence = oe_malloc(DJMAX_VAUDIO_BLOCK * sizeof(u32));
+        if (g_va_silence != NULL) {
+            memset(g_va_silence, 0, DJMAX_VAUDIO_BLOCK * sizeof(u32));
+            sceKernelDcacheWritebackRange(g_va_silence, DJMAX_VAUDIO_BLOCK * sizeof(u32));
+        }
         game_previous = sctrlHENSetStartModuleHandler(djmaxClazziquaiModuleOnStart);
     }
 }
