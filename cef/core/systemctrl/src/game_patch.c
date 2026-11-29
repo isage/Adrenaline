@@ -340,6 +340,12 @@ void PatchGameByTitleId(void) {
                || strcasecmp("ULKS46231", title_id) == 0) {
         // Patch `Assassin's Creed: Bloodlines` to be more stable on high memory layout
         SetFakeMaxFreeMemory(32 * MB, 0);
+
+    } else if (strcasecmp("ULES01154", title_id) == 0 || strcasecmp("ULUS10374", title_id) == 0
+               || strcasecmp("ULJM05290", title_id) == 0) {
+        // Patch `Star Ocean: First Departure` as id doesn't like caches
+        DisableInfernoCache();
+        sctrlMsCacheInit(NULL, 0);
     }
 }
 
