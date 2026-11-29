@@ -241,6 +241,50 @@ static int wweModuleOnStart(SceModule *mod) {
     return 0;
 }
 
+// `DJMAX Portable Clazziquai Edition`: on Adrenaline the in-game background music, which the
+// game plays through sceVaudio (2048-sample blocks @ 44.1 kHz, i.e. 46.4 ms), comes out one
+// block late relative to the chart and the keysounds (SAS on a normal channel). The emulated
+// SRC path holds one more block than the real hardware does, so drop the first block of every
+// vaudio stream: the call returns immediately, as if the block had been queued.
+#define DJMAX_VAUDIO_NEW_STREAM 250000 // us without output that start a new stream
+
+static int (*_sceVaudioOutputBlocking)(int vol, void *buf) = NULL;
+static u32 g_va_last = 0;
+static int g_va_started = 0;
+
+static int sceVaudioOutputBlockingPatched_DJMAX(int vol, void *buf) {
+    u32 now = sceKernelGetSystemTimeLow();
+    int new_stream = !g_va_started || (now - g_va_last) > DJMAX_VAUDIO_NEW_STREAM;
+    g_va_started = 1;
+
+    int res;
+    if (new_stream && buf != NULL) {
+        res = 2048; // skip the first block
+    } else {
+        res = _sceVaudioOutputBlocking(vol, buf);
+    }
+
+    g_va_last = sceKernelGetSystemTimeLow();
+    return res;
+}
+
+static int djmaxClazziquaiModuleOnStart(SceModule *mod) {
+    if (strcmp(mod->modname, "sceVaudio_driver") == 0 && _sceVaudioOutputBlocking == NULL) {
+        _sceVaudioOutputBlocking = (void *)sctrlHENFindFunctionInMod(mod, "sceVaudio", 0x8986295E);
+        if (_sceVaudioOutputBlocking != NULL) {
+            sctrlHENPatchSyscall(_sceVaudioOutputBlocking, sceVaudioOutputBlockingPatched_DJMAX);
+            sctrlFlushCache();
+            logmsg3("[INFO]: %s: sceVaudioOutputBlocking patched\n", __func__);
+        }
+    }
+
+    if (game_previous) {
+        game_previous(mod);
+    }
+
+    return 0;
+}
+
 // Reimplement the function without cache
 int sceWlanGetSwitchStatePatched(void) {
     int k1 = pspSdkSetK1(0);
@@ -346,6 +390,10 @@ void PatchGameByTitleId(void) {
         // Patch `Star Ocean: First Departure` as id doesn't like caches
         DisableInfernoCache();
         sctrlMsCacheInit(NULL, 0);
+
+    } else if (strcasecmp("ULKS46190", title_id) == 0 || strcasecmp("ULKS46191", title_id) == 0) {
+        // Fix BGM/keysound desync on `DJMAX Portable Clazziquai Edition`
+        game_previous = sctrlHENSetStartModuleHandler(djmaxClazziquaiModuleOnStart);
     }
 }
 
