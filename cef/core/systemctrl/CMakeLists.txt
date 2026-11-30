@@ -20,6 +20,8 @@ add_cef_prx(systemctrl
     src/systemctrl.c
     src/utility_patch.c
     src/utils.c
+    src/exception.S
+    src/exception_impl.c
     ../../bits/ttystdio.c
     rebootex.h
   COMPILE_OPS

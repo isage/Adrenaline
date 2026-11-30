@@ -28,6 +28,8 @@
 int ReadFile(char *file, void *buf, int size);
 int WriteFile(char *file, void *buf, int size);
 
+void CrashReportInstall(void);
+
 u32 _findJALaddr(u32 addr, int reversed, int skip);
 #define findFirstJALaddr(addr) _findJALaddr(addr, 0, 0)
 #define findFirstJALaddrReverse(addr) _findJALaddr(addr, 1, 0)

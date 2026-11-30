@@ -407,7 +407,6 @@ int module_start(SceSize args, void *argp) {
     if (IS_ADR_SECONFIG(EPI_CONFIG_ADDR)) {
         memcpy(&g_cfw_config, (void *)EPI_CONFIG_ADDR, sizeof(SEConfigEPI));
     }
-
     sctrlHENSetStartModuleHandler(OnModuleStart);
     sctrlHENSetSystemBootedHandler(OnSystemStatusIdle);
 
@@ -419,6 +418,8 @@ int module_start(SceSize args, void *argp) {
     if (g_cfw_config.tty_redirection && !g_is_tty_redir_init) {
         g_is_tty_redir_init = tty_init() == 0;
     }
+
+    CrashReportInstall();
 
     return 0;
 }
