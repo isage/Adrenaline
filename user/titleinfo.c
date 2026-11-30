@@ -49,54 +49,53 @@ int ScePspemuInitTitleSpecificInfoPatched(const char *titleid, SceUID uid) {
     }
 
     // flags
-    // 0x00000001 - if not set, call sceCompatLCDCSync();
-    // 0x00000002 - something fs related
+    // 0x00000001 - if not set, call sceCompatLCDCSync() in menu
+    // 0x00000002 - defer msfs closes
     // 0x00000004 - param for sceCompatInitEx. also returned by subsystem 0x9 cmd 0x423
-    // 0x00000008
-    // 0x00000010 - enable usbpspcm pairing (also controls sceShellUtilUnlock(0x10))
-    // 0x00000020 - ?? dmac related?
+    // 0x00000008 - use uncached cdram
+    // 0x00000010 - enable usbpspcm pairing (also controls sceShellUtilUnlock(0x10)). Vita-only
+    // 0x00000020 - dmacplus: use direct edram
     // 0x00000040 - if set, wlan config | 2
     // 0x00000080 - adds 2sec delay to subsystem 0x9 cmd 0x424
-    // 0x00000100 - does char -> wchar translation for something in ime
+    // 0x00000100 - limit ime input
     // 0x00000200 - acc subsystem. if not set calls scePowerRequestSuspend on cmd 0x421
-    // 0x00000400 - promote - related
-    // 0x00000800 - me-related? sets some peripheral state
-    // 0x00001000 - control-related, along with 0x00400000 and 0x40000000
-    // 0x00002000 - msfs related? controls sceCompatGetDevInf calls
-    // 0x00004000 - ?? usb / audio-in related?
-    // 0x00008000 - net-related. subsystem 0xA, cmd 0x4d, 0x3f and subsystem 0x9 cmd 0x422
-    // 0x00010000 - ??
-    // 0x00020000
-    // 0x00040000
+    // 0x00000400 - is PBP write allowed
+    // 0x00000800 - me-related. sets msfs seek flag
+    // 0x00001000 - pocketstation control-related, along with 0x00400000 and 0x40000000
+    // 0x00002000 - msfs related. cache sceCompatGetDevInf info
+    // 0x00004000 - fake camera availability on pstv
+    // 0x00008000 - net: close all sockets on disconnect
+    // 0x00010000 - camera: delay and return last frame instead
+    // 0x00020000 - mjpeg-csc related
+    // 0x00040000 - force not-restricted boot title
     // 0x00080000 - msfs. update short filenames in dread
-    // 0x00100000 - ?? flashfs related? increase io cache size
-    // 0x00200000 - me - related
-    // 0x00400000 - control - related
-    // 0x00800000 - ?? audio related? pspcm related? pocket - station related?
-    // 0x01000000 - use memcpy instead of dmacmemcpy
-    // 0x02000000 - pocketstation - related
-    // 0x04000000 - pocketstation - related
-    // 0x08000000 - ?? time related? pocketstation related?
-    // 0x10000000 - enables setting some adhoc flag
-    // 0x20000000
-    // 0x40000000 - control - related. pocket - station related?
-    // 0x80000000 - adhoc-related. disables adhoc?
+    // 0x00100000 - use cached mem for iocache
+    // 0x00200000 - force JP button assign
+    // 0x00400000 - pocketstation wake debounce. osk force languages (0x4)
+    // 0x00800000 - pocketstation irda stream. filesystem access policy
+    // 0x01000000 - use memcpy instead of dmacmemcpy in iocache/dmacch2, pocketstation lcd flicker
+    // 0x02000000 - pocketstation irda - force pulse
+    // 0x04000000 - pocketstation irda - related
+    // 0x08000000 - pocketstation irda: skip pc
+    // 0x10000000 - pocketstation irda - related
+    // 0x20000000 - pocketstation irda keep stream
+    // 0x40000000 - pocketstation control - related
+    // 0x80000000 - enable pocketstation screenshot compat. enable pocs adhoc support
     unk[0] = 0x10;
 
-    // Video delay
+    // Video csc delay
     // Buzz!: Brain Bender: 3000. Fixes buggy PMF sequence
     info[0x00] = 3000;
 
-    // Use current titleid for adhoc if
-    // it's set to any other value than 0xFFFFFFFF
-    // adds delay?
+    // Adhoc scan thread delay
+    // if set - also use current title id for adhoc
     info[0x01] = 0xFFFFFFFF;
 
-    // IO read delay
+    // MSFS IO read delay
     info[0x02] = 0xFFFFFFFF;
 
     // One of those games. Adhoc related
-    // use hardcoded titleid for adhoc?
+    // use hardcoded titleid for adhoc filtering (unless flag 0x1 or 0xA set)
     // 0x0: ULJS00218
     // 0x1: ULES01275
     // 0x2: ULES00703
@@ -104,27 +103,26 @@ int ScePspemuInitTitleSpecificInfoPatched(const char *titleid, SceUID uid) {
     // 0x4: UCJS10003
     info[0x03] = 0xFFFFFFFF;
 
-    // Unused. Msfs related
+    // Msfs max hashes
     info[0x04] = 0xFFFFFFFF;
 
-    // Net send delay
+    // Adhoc send delay
     info[0x05] = 0xFFFFFFFF;
 
     // Audio in delay. Used in socom
     info[0x06] = 0xFFFFFFFF;
 
-    // Adhoc / Net send related
+    // Adhoc tx rate
     info[0x07] = 0xFFFFFFFF;
 
-    // Delay. Not sure for what
-    // Error dialog related?
+    // adhoc join delay
     info[0x08] = 0xFFFFFFFF;
 
-    // Msfs lseek patch. Value 0 or 1. Used in Ratched & Clank
+    // Msfs lseek mode. Value 0 or 1. Used in Ratched & Clank
     info[0x09] = 0xFFFFFFFF;
 
-    // Use current titleid for adhoc if
-    // it's set to any other value than 0xFFFFFFFF
+    // delay/throttle adhoc scan
+    // if set - also use current title id for adhoc
     info[0x0A] = 0xFFFFFFFF;
 
     // Game patches
@@ -147,14 +145,22 @@ int ScePspemuInitTitleSpecificInfoPatched(const char *titleid, SceUID uid) {
     // 0x12: ULES00821 World of Pool
     info[0x0B] = 0xFFFFFFFF;
 
+    // ME compat flags
     // This enables audio in MotorStorm
     // values:
-    // 0x1000
-    // 0x800
-    // 0x80
+    // 0x1000 - Low latency audio
+    // 0x800  - SAS: SAS2: enable silence state
+    // 0x400  - ATX: adec: keep slots on delete
+    // 0x200  - AT3: silence on error
+    // 0x100  - ATX: corrupt filter
+    // 0x80   - ATX: no audio fade. Adjust fade in audioout
+    // 0x20   - MP3: use audiodec backend (otherwise audiocodec)
+    // 0x10   - SAS: enable SAS2
+    // 0x4    - MP3: set compat bit (unused?)
+    // 0x2    - ATX: disable
     info[0x0C] = 0x1000;
 
-    // Net termination delay
+    // Adhoc leave delay
     info[0x0D] = 0xFFFFFFFF;
 
     // Use ME 2. Used in Harvest Moon
@@ -163,62 +169,71 @@ int ScePspemuInitTitleSpecificInfoPatched(const char *titleid, SceUID uid) {
     // 0x4 - use me2 instead of me
     info[0x0E] = 0xFFFFFFFF;
 
-    // Wlan related. Only used in B-Boy
+    // Wlan initial packet drop count. Only used in B-Boy
     info[0x0F] = 0xFFFFFFFF;
 
-    // SHA-1 size
+    // memory check MD5 size (-1 = don't run check thread)
     info[0x10] = 0xFFFFFFFF;
 
-    // SHA-1 hash digest
+    // memory check MD5 hash digest (-1 = don't run check thread)
     info[0x11] = 0xFFFFFFFF;
 
     // Io cache file buffer size. Used in LocoRoco
     info[0x12] = 0xFFFFFFFF;
 
     // The game Thrillville sets this to 1
-    // SAS - related?
+    // VAG audio params
     info[0x13] = 0xFFFFFFFF;
 
-    // Video delay. Used in Dangan-Ronpa
+    // Video init delay. Used in Dangan-Ronpa
     info[0x14] = 0xFFFFFFFF;
 
     // If set to 0, the wlan switch is turned off. Used in Metal Slug
     // (sceWlanGetConfiguration)
+    // if set to 1 adhoc create always returns 0
     info[0x15] = 0xFFFFFFFF;
 
-    // Unknown. Video related
+    // Video checksum mode
     info[0x16] = 0xFFFFFFFF;
 
-    // Delay before act.dat read
+    // Flashfs per-byte-read delay
     // This is only used in one unknown game
     info[0x17] = 0xFFFFFFFF;
 
-    // Video flag
-    // 0x2: This will cause problems with PMF. KillZone wont't work for example
-    // 0x400: This will cause problems with PMF.
+    // AVCDEC flags
+    // 0x0800 - low latency mode
+    // 0x0400 - direct output mode.  This will cause problems with PMF.
+    // 0x0200 - ignore unsupported size
+    // 0x0100 - use external timestamps
+    // 0x0080 - disable interlace detection
+    // 0x0040 - resume hold
+    // 0x0020 - synth pts
+    // 0x0010 - repeat last frame
+    // 0x0008 - ignore audio errors
+    // 0x0004 - blank on missing frame
+    // 0x0002 - separate audio thread. This will cause problems with PMF. KillZone wont't work for example
+    // 0x0001 - disable async decode
     info[0x18] = 0xFFFFFFFF;
 
-    // Unknown. Adhoc related?
-    // PocketStation related?
+    // PocketStation irda send timeout, pulse bias, 
     info[0x19] = 0xFFFFFFFF;
 
-    // Unknown. Adhoc related?
+    // Pocketstation irda gap cycles
     info[0x1A] = 0xFFFFFFFF;
 
-    // Unknown. Adhoc related?
-    // PocketStation related?
+    // PocketStation irda (break pc)
     info[0x1B] = 0xFFFFFFFF;
 
-    // Unknown. Adhoc related?
+    // Pocketstation LCD flicker
     info[0x1C] = 0xFFFFFFFF;
 
-    // Title ID for adhoc
+    // Title ID for pocketstation adhoc
     info[0x1D] = 0xFFFFFFFF;
 
     // Used for peripheral
     info[0x1E] = 0xFFFFFFFF;
 
-    // Not use msfs file size limit
+    // msfs max file size limit
     info[0x1F] = 0xFFFFFFFF;
 
     return res;
