@@ -49,8 +49,8 @@ u32 g_custom_rebootex_config_size = 0;
 SceSize strncpy_s(char *strDest, SceSize numberOfElements, const char *strSource, SceSize count);
 
 void sctrlFlushCache() {
-    sceKernelIcacheInvalidateAll();
     sceKernelDcacheWritebackInvalidateAll();
+    sceKernelIcacheInvalidateAll();
 }
 
 int sctrlKernelSetUserLevel(int level) {
