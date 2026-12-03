@@ -3,6 +3,7 @@
 #include <psperror.h>
 #include <pspiofilemgr.h>
 
+#include <adrenaline_log.h>
 #include <systemctrl_se.h>
 
 #include "../bits/iso_common.h"
@@ -34,5 +35,19 @@ int Umd9660ReadSectors(int lba, int nsectors, void *buf) {
     };
 
     int read = iso_read(&read_arg);
-    return read / SECTOR_SIZE;
+    logmsg3(
+        "[DEBUG]: %s: iso_read returned %d for lba=%d sectors=%d\n", __func__, read, lba,
+        nsectors
+    );
+    if (read < 0) {
+        return read;
+    }
+
+    if ((read % SECTOR_SIZE) != 0) {
+        return SCE_EIO;
+    }
+
+    int sectors_read = read / SECTOR_SIZE;
+    logmsg3("[DEBUG]: %s: returning %d sectors\n", __func__, sectors_read);
+    return sectors_read;
 }
