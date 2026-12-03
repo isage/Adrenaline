@@ -524,7 +524,7 @@ static char log_buf[256];
 static const char *log_output_fn;
 static char default_path[256] = {0};
 
-static char log_memory_log[1024 * 4] __attribute__((aligned(64)));
+static char log_memory_log[512] __attribute__((aligned(64)));
 static char *log_memory_log_ptr = log_memory_log;
 
 static void flushLogMemoryLog(int fd, int kout) {
