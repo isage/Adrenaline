@@ -53,6 +53,7 @@ static int g_max_retries = 16;
 static int g_o_flags = 0xF0000 | PSP_O_RDONLY;
 
 static int read_raw_data(void *arg, u8 *addr, u32 size, u32 offset);
+static SceUID sceIoOpen_patched(const char *file, int flags, SceMode mode);
 
 // ciso data
 static CisoFile g_ciso_file = {
@@ -130,6 +131,22 @@ static void wait_until_ms0_ready(void) {
     }
 }
 
+static int reopen_raw_iso_file(void) {
+    wait_until_ms0_ready();
+
+    if (g_iso_fd >= 0) {
+        sceIoClose(g_iso_fd);
+    }
+
+    g_iso_fd = sceIoOpen_patched(g_iso_fn, g_o_flags, 0777);
+    if (g_iso_fd < 0) {
+        return g_iso_fd;
+    }
+
+    g_ciso_file.reader_arg = (void *)g_iso_fd;
+    return 0;
+}
+
 #ifdef DEBUG
 static int io_calls = 0;
 #endif
@@ -139,44 +156,30 @@ static int read_raw_data(void *arg, u8 *addr, u32 size, u32 offset) {
     io_calls++;
 #endif
 
-    SceOff ofs;
-    int i = 0;
-
-    for (i = 0; i < g_max_retries; ++i) {
-        ofs = sceIoLseek(g_iso_fd, offset, PSP_SEEK_SET);
-
-        if (ofs >= 0) {
-            i = 0;
-            break;
-        } else {
+    int ret = SCE_ENODEV;
+    for (int i = 0; i < g_max_retries; ++i) {
+        SceOff ofs = sceIoLseek(g_iso_fd, offset, PSP_SEEK_SET);
+        if (ofs < 0) {
+            ret = (int)ofs;
             logmsg(
                 "[ERROR]: %s: %s(%d) lseek retry %d error 0x%08X\n", __func__, g_iso_fn, g_iso_fd,
-                i, (int)ofs
+                i, ret
             );
-            iso_open();
-        }
-
-#ifdef __READ_RAW_DELAY_THREAD
-        sceKernelDelayThread(100000);
-#endif // __READ_RAW_DELAY_THREAD
-    }
-
-    int ret = 0;
-    if (i == g_max_retries) {
-        ret = SCE_ENODEV;
-        goto exit;
-    }
-
-    for (i = 0; i < g_max_retries; ++i) {
-        ret = sceIoRead(g_iso_fd, addr, size);
-
-        if (ret >= 0) {
-            i = 0;
-            break;
         } else {
+            ret = sceIoRead(g_iso_fd, addr, size);
+            if (ret >= 0) {
+                return ret;
+            }
+
             logmsg("[ERROR] %s: %s read retry %d error 0x%08X\n", __func__, g_iso_fn, i, ret);
-            iso_open();
-            sceIoLseek(g_iso_fd, offset, PSP_SEEK_SET);
+        }
+
+        int reopen_res = reopen_raw_iso_file();
+        if (reopen_res < 0) {
+            logmsg(
+                "[ERROR]: %s: %s reopen retry %d error 0x%08X\n", __func__, g_iso_fn, i,
+                reopen_res
+            );
         }
 
 #ifdef __READ_RAW_DELAY_THREAD
@@ -184,12 +187,6 @@ static int read_raw_data(void *arg, u8 *addr, u32 size, u32 offset) {
 #endif // __READ_RAW_DELAY_THREAD
     }
 
-    if (i == g_max_retries) {
-        ret = SCE_ENODEV;
-        goto exit;
-    }
-
-exit:
     return ret;
 }
 
@@ -280,6 +277,12 @@ int iso_open(void) {
     }
     // total number of DVD sectors (2K) in the original ISO.
     else if (g_is_compressed > 0) {
+        if (g_ciso_file.block_buf == NULL || g_ciso_file.dec_buf == NULL
+            || g_ciso_file.idx_cache == NULL || g_ciso_file.idx_cache_num == 0) {
+            logmsg("[ERROR]: %s: compressed ISO decoder allocation failed\n", __func__);
+            return SCE_ENOMEM;
+        }
+
         g_total_sectors = g_ciso_file.uncompressed_size / ISO_SECTOR_SIZE;
 
     } else {
@@ -300,10 +303,21 @@ int iso_open(void) {
 }
 
 int iso_read(IoReadArg *args) {
+    logmsg4(
+        "[DEBUG]: %s: begin image=%s mode=%s fd=%d offset=0x%08lX size=0x%08lX buffer=%p\n",
+        __func__, g_iso_fn, g_is_compressed ? "compressed" : "raw", g_iso_fd, args->offset,
+        args->size, args->address
+    );
+
+    int ret;
     if (g_is_compressed) {
-        return ciso_read(&g_ciso_file, args->address, args->size, args->offset);
+        ret = ciso_read(&g_ciso_file, args->address, args->size, args->offset);
+    } else {
+        ret = read_raw_data(NULL, args->address, args->size, args->offset);
     }
-    return read_raw_data(NULL, args->address, args->size, args->offset);
+
+    logmsg4("[DEBUG]: %s: returned %d (0x%08lX)\n", __func__, ret, (u32)ret);
+    return ret;
 }
 
 void iso_close() {
