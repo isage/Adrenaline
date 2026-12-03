@@ -26,8 +26,6 @@
  *   cop0 control 4  v0        control 5  v1
  */
 
-#ifdef DEBUG
-
 	.set noreorder
 	.set noat
 
@@ -131,5 +129,3 @@ halt:
 	b          halt
 	nop
 	.end CrashHandlerStub
-
-#endif
