@@ -526,6 +526,7 @@ int sceIoClosePatched(SceUID fd) {
     }
 
     if (res < 0) {
+        pspSdkSetK1(k1);
         return sceIoClose(fd);
     }
 
@@ -542,6 +543,7 @@ int sceIoReadPatched(SceUID fd, void *data, SceSize size) {
     }
 
     if (res < 0) {
+        pspSdkSetK1(k1);
         return sceIoRead(fd, data, size);
     }
 
@@ -558,6 +560,7 @@ SceOff sceIoLseekPatched(SceUID fd, SceOff offset, int whence) {
     }
 
     if (res < 0) {
+        pspSdkSetK1(k1);
         return sceIoLseek(fd, offset, whence);
     }
 
@@ -574,6 +577,7 @@ int sceIoLseek32Patched(SceUID fd, int offset, int whence) {
     }
 
     if (res < 0) {
+        pspSdkSetK1(k1);
         return sceIoLseek32(fd, offset, whence);
     }
 
