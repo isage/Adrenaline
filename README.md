@@ -1,7 +1,7 @@
-6.61 Adrenaline
+Adrenaline
 ================================================================================
 
-A software that transforms your PS Vita into a two-in-one device
+PSP 6.61 custom firmware for PS Vita - a software that transforms your PS Vita into a two-in-one device
 
 <p align="center">
       <img src="https://github.com/user-attachments/assets/1cfa7cc3-5085-4b66-962c-6185cf0a5b61" alt="Project Logo" width="726">
@@ -13,6 +13,14 @@ Adrenaline is a software that modifies the official PSP Emulator using [taiHEN C
 to make it run a PSP 6.61 custom firmware. Thanks to the power of taiHEN, Adrenaline can
 inject custom code into the IPL which allows unsigned code to run at boottime.
 
+Adrenaline provides the PSP XMB and runs PSP games, homebrew and PS1 titles (including custom
+conversions), with save states, graphical filters and other Vita-side integrations.
+
+Requirements
+------------
+- A PS Vita or PS TV on firmware **3.60 to 3.74**
+- [taiHEN](https://github.com/yifanlu/taiHEN)-based CFW (HENkaku/Enso) installed
+
 How to update
 -------------
 If you have already been using Adrenaline, simply open Adrenaline.vpk as zip file and copy all modules from sce_module to `ux0:app/PSPEMUCFW/sce_module`. **reboot afterwards**
@@ -20,6 +28,9 @@ If you have already been using Adrenaline, simply open Adrenaline.vpk as zip fil
 Alternatively, you can download [this file](http://adrenaline.sarcasticat.com/EBOOT.PBP) and use [VitaShell](https://github.com/RealYoti/VitaShell/releases) to copy it to the `ux0:/pspemu/PSP/GAME/UPDATE/` directory. Afterwards, launch Adrenaline and run the update application.
 
 If you already installed 7.1.0 or later, you can also use the 'System Update' button from the XMB to download the update with the console itself.
+
+> [!IMPORTANT]
+> **Updating from a version older than 8.0.0:** the plugin configuration format changed in 8.0.0. Plugins are now configured in a single `ux0:/pspemu/seplugins/plugins.txt` file instead of `VSH.TXT`, `GAME.TXT` and `POPS.TXT`. After updating, open the Recovery Menu (hold R while launching Adrenaline) and use **Advanced > Import classic plugins** to migrate the old configuration. See [Plugin Configuration Format](docs/src/04-HomebrewSupport/02-PluginConfigFormat.md) for details.
 
 How to install
 --------------
@@ -49,6 +60,11 @@ E.g.: if you have `ux0:/pspemu/ISO/MYGAME.iso` name your manual `ux0:/pspemu/ISO
 ## Changelog
 
 See [CHANGELOG.md](CHANGELOG.md) for the full changelog.
+
+# Documentation
+
+The full manual (installation, Adrenaline Menu, plugins, PS1 playback, CFW settings and developer API)
+is available in the [`docs/src`](docs/src/SUMMARY.md) directory.
 
 # Building
 
