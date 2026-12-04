@@ -3,6 +3,10 @@
 
 A software that transforms your PS Vita into a two-in-one device
 
+<p align="center">
+      <img src="https://github.com/user-attachments/assets/1cfa7cc3-5085-4b66-962c-6185cf0a5b61" alt="Project Logo" width="726">
+</p>
+
 What is Adrenaline?
 -------------------
 Adrenaline is a software that modifies the official PSP Emulator using [taiHEN CFW framework](https://github.com/yifanlu/taiHEN)
