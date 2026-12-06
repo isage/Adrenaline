@@ -158,7 +158,7 @@ int ScePspemuInitTitleSpecificInfoPatched(const char *titleid, SceUID uid) {
     // 0x10   - SAS: enable SAS2
     // 0x4    - MP3: set compat bit (unused?)
     // 0x2    - ATX: disable
-    info[0x0C] = 0x1000;
+    info[0x0C] = 0x1000 | 0x100 | 0x400 | 0x10 | 0x800;
 
     // Adhoc leave delay
     info[0x0D] = 0xFFFFFFFF;
@@ -215,7 +215,7 @@ int ScePspemuInitTitleSpecificInfoPatched(const char *titleid, SceUID uid) {
     // 0x0001 - disable async decode
     info[0x18] = 0xFFFFFFFF;
 
-    // PocketStation irda send timeout, pulse bias, 
+    // PocketStation irda send timeout, pulse bias,
     info[0x19] = 0xFFFFFFFF;
 
     // Pocketstation irda gap cycles

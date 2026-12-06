@@ -9,6 +9,7 @@
 - Add PSPemu font files to the ramfs flash0 image if possible
 - Reduce memory usage
 - Use IFTU based Sharp Bilinear without Scanlines when conditions are right
+- Add flags to enable SAS2 and ATX special behavior
 - Fix savestate thumbnail on some graphical filters showing as one color plain image
 - Fix UTF-8 rendering on Adrenaline Menu
 - Fix a memory leak on error code path
@@ -38,6 +39,7 @@
   - Fix `Dissidia 012` stuttering on text-heavy menus by caching system fonts.
   - Fix `Gran Turismo` crashing when opening [Adrenaline Menu](./03-AdrenalineMenu.md)
   - Fix `Star Ocean: First Departure` having issues with caches (Inferno Cache when ISO/CISO, and MS Cache always).
+  - fix `DJ Max Clazziquai` audio desync issues.
 
 - **DEV:** Introduce `sctrlHENSetSystemBootedHandler`
 	- It allows to set a handler that is called only once when the system just finished the boot sequence.
