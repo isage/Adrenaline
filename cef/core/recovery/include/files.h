@@ -112,7 +112,7 @@ char *g_files[] = {
     "/kd/mp4msv.prx",
     "/kd/mpeg.prx",
     // "/kd/mpegbase_260.prx",		// Not compatible on PS Vita. Returns error in GTA
-    // "/kd/mpeg_vsh.prx",			// Not compatible on PS Vita
+    "/kd/mpeg_vsh.prx",			    // VSH libmpeg: the UMD/MS video players need its exports
     // "/kd/msaudio.prx",			// Only for PSP
     // "/kd/msstor.prx",			// Only for PSP
     "/kd/np.prx",
