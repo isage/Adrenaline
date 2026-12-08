@@ -42,7 +42,7 @@
  * Media Engine's memory, which it never reads itself: it passes them on to
  * sceMpegBaseYCrCbCopyVme and sceMpegBaseCscVme, to have the picture copied
  * into its own memory and converted to RGB.  ePSP does both through the
- * host's DMA emulation, which knows nothing of these pictures, so systemctrl
+ * host's DMA emulation, which knows nothing of these pictures, so Pentazemin
  * sends the two here as well, as one more command (see me_mpeg4.h).
  *
  * The decoder is driven the way the Vita's Videos application drives it:
