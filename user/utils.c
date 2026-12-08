@@ -35,6 +35,7 @@
 Pad old_pad, current_pad, pressed_pad, released_pad, hold_pad, hold2_pad;
 static Pad hold_count, hold2_count;
 
+#ifdef DEBUG
 int debugPrintf(const char *text, ...) {
     va_list list;
     char string[512];
@@ -43,8 +44,10 @@ int debugPrintf(const char *text, ...) {
     vsnprintf(string, sizeof(string), text, list);
     va_end(list);
 
+    sceIoWrite(sceIoStdout, string, strlen(string));
+
     SceUID fd = sceIoOpen(
-        "ux0:data/adrenaline_user_log.txt", SCE_O_WRONLY | SCE_O_CREAT | SCE_O_APPEND, 0777
+        "ux0:data/PSPEMUCFW/adrenaline_user_log.txt", SCE_O_WRONLY | SCE_O_CREAT | SCE_O_APPEND, 0777
     );
     if (fd >= 0) {
         sceIoWrite(fd, string, strlen(string));
@@ -53,6 +56,7 @@ int debugPrintf(const char *text, ...) {
 
     return 0;
 }
+#endif
 
 int ReadFile(const char *file, void *buf, int size) {
     SceUID fd = sceIoOpen(file, SCE_O_RDONLY, 0);

@@ -166,4 +166,19 @@ void unlockPower();
 
 void SendAdrenalineRequest(int cmd);
 
+/* Hook ScePspemu's Vita AVC decoder so it decodes PSP ME streams up to 720x576. */
+void AvcdecPatchInit(void);
+void AvcdecPatchTerm(void);
+
+/*
+ * Serve a request of the PSP's Media Engine for its MPEG-4 Part 2 decoder,
+ * which ScePspemu has none of, with the Vita's.
+ *
+ * Returns whether the request was done, with its answer in response: such a
+ * request must be answered here and never reach ScePspemu, which stops on a
+ * fatal error at the sight of it.
+ */
+int  M4vdecServe(const SceKermitRequest *request, uint64_t *response);
+void M4vdecTerm(void);
+
 #endif

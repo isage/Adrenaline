@@ -57,7 +57,11 @@ typedef uint8_t Pad[PAD_N_BUTTONS];
 
 extern Pad old_pad, current_pad, pressed_pad, released_pad, hold_pad, hold2_pad;
 
+#ifdef DEBUG
 int debugPrintf(const char *text, ...);
+#else
+#define debugPrintf(text, ...)
+#endif
 int ReadFile(const char *file, void *buf, int size);
 int WriteFile(const char *file, const void *buf, int size);
 

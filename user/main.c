@@ -56,6 +56,7 @@
 #include "titleinfo.h"
 #include "usb.h"
 #include "utils.h"
+#include "avcdec.h"
 
 INCLUDE_EXTERN_RESOURCE(payloadex_bin);
 INCLUDE_EXTERN_RESOURCE(payloadex_ark_bin);
@@ -866,6 +867,9 @@ int module_start(SceSize args, void *argp) {
         sceDisplaySetFrameBufForCompatPatched
     );
 
+    // SceVideodecUser
+	AvcdecPatchInit();
+
     // ScePspemu
     if (module_nid == 0x2714F07D) { // 3.60 retail
         hooks[n_hooks++] = taiHookFunctionOffset(
@@ -1640,6 +1644,8 @@ int module_stop(SceSize args, void *argp) {
     taiHookRelease(hooks[--n_hooks], ScePspemuGetTitleidRef);
     taiHookRelease(hooks[--n_hooks], ScePspemuGetStartupPngRef);
     taiHookRelease(hooks[--n_hooks], ScePspemuInitTitleSpecificInfoRef);
+
+    AvcdecPatchTerm();
 
     taiHookRelease(hooks[--n_hooks], sceDisplaySetFrameBufForCompatRef);
     taiHookRelease(hooks[--n_hooks], sceAudioOutOutputRef);

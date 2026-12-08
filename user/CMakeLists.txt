@@ -92,6 +92,8 @@ add_resources(cef_res ${res_files})
 add_executable(adrenaline_user
   ${cef_res}
   main.c
+  avcdec.c
+  m4vdec.c
   pops.c
   titleinfo.c
   flashfs.c
@@ -144,6 +146,8 @@ target_link_libraries(adrenaline_user
   SceUdcd_stub
   SceUsbstorVStorDriver_stub
   SceVshBridge_stub
+  SceVideodec_stub_weak
+  SceCodecEngine_stub_weak
   SceLiveArea_stub_weak
   SceAVConfig_stub
 )
