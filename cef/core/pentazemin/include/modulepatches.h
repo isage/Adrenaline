@@ -30,6 +30,11 @@ void PatchPowerService2(SceModule *mod);
 void PatchSysconfPlugin(SceModule *mod);
 void PatchMeCodecWrapper(SceModule *mod);
 
+void PatchMeVideo(SceModule* mod);
+void PatchMpegbase(SceModule* mod);
+void MsVideoSetPictureRate(u32 units_in_tick, u32 time_scale);
+void PatchVaudio(SceModule* mod);
+
 int AdrenalinePatchInit(int (*module_bootstart)(SceSize, void *), void *argp);
 
 ////////////////////////////////////////////////////////////////////////////////

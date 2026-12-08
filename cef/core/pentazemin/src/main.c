@@ -22,6 +22,7 @@
 #include <pspsysmem_kernel.h>
 
 #include <cfwmacros.h>
+#include <modulepatches.h>
 #include <systemctrl.h>
 #include <systemctrl_adrenaline.h>
 
@@ -110,6 +111,16 @@ static int PentazeminOnModuleStart(SceModule *mod) {
 
     } else if (strcmp(modname, "pops") == 0) {
         PatchPops(mod);
+
+    } else if (strcmp(modname, "sceAvcodec_wrapper") == 0) {
+        PatchMeVideo(mod);
+        PatchMpegbase(mod);
+
+    } else if (strcmp(modname, "sceVideocodec_Driver") == 0) {
+        PatchMeVideo(mod);
+
+    } else if (strcmp(modname, "sceVaudio_driver") == 0) {
+        PatchVaudio(mod);
 
     } else if (strcmp(modname, "sysconf_plugin_module") == 0) {
         PatchSysconfPlugin(mod);

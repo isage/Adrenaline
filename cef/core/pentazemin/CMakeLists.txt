@@ -12,6 +12,11 @@ add_cef_prx(pentazemin
     src/LflashFatfmt.c
     src/impose_patch.c
     src/utility_patch.c
+    src/me_video_patch.c
+    src/mpegbase_patch.c
+    src/msvideo_patch.c
+    src/vaudio_patch.c
+    src/utility_patch.c
     ../../bits/ttystdio.c
     binary.h
   LINK_STATICS

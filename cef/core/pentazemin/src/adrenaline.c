@@ -142,6 +142,7 @@ static int pauseWorld(void) {
         if (res == 0 && (info.attr & USER_THREAD) == USER_THREAD
             && (info.status & PSP_THREAD_RUNNING) == 0 && (info.status & PSP_THREAD_SUSPEND) == 0) {
 
+            logmsg("[INFO]: %s: `%s` thread will be stopped\n", __func__, info.name);
             continue;
         }
 
