@@ -6,6 +6,7 @@
 ### Adrenaline
 - Add support to use files on `ux0:data/PSPEMUCFW/` instead of `ux0:app/PSPEMUCFW/`
   - That means if PSP Firmware files are on `ux0:data/PSPEMUCFW/`, it is possible to update Adrenaline by VPK installation without losing the PSP firmware installation.
+- Patches PSPemu to bypass the `480x272px` limitation on PSPemu
 - Add PSPemu font files to the ramfs flash0 image if possible
 - Reduce memory usage
 - Use IFTU based Sharp Bilinear without Scanlines when conditions are right
@@ -25,6 +26,8 @@
   - For now it only supports ARK-5
 - Add option to select PSP game plugin loading behavior **\[[docs](./08-CfwConfiguration.md#psp-gameapp-plugin-ram-partition)\]**
 - Add option to forcibly disable high memory layout **\[[docs](./08-CfwConfiguration.md#high-memory-layout)\]**
+- Make possible ISO drivers be used on VSH/XMB
+- Implement patches for UMD videos on XMB in Pentazemin (i.e. Epinephrine and ARK will have it patched).
 - Fix branch logic for plugins patch
 - Fix formatting issues on recovery
 - Fix wrong logic on VSH isofs driver
