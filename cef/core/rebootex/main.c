@@ -55,6 +55,9 @@ int pspemuLfatOpenEPI(BootFile *file) {
                 } else if (g_cfw_config->umd_mode == ISO_MODE_NP9660) {
                     g_rebootex_config->bootfileindex = BOOT_MODE_NP9660;
                     file->name = "/kd/pspbtmnf.bin";
+                } else {
+                    g_rebootex_config->bootfileindex = BOOT_MODE_INFERNO;
+                    file->name = "/kd/pspbtknf.bin";
                 }
                 break;
             }
