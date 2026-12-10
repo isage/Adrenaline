@@ -796,10 +796,6 @@ static int _flashIoOpen(u32 *args) {
         }
     }
 
-    if (strcmp(file, "/kd/mpeg_vsh.prx") == 0) {
-        // file = "/kd/mpeg.prx";
-    }
-
     char ms_path[128];
     int fs_num = BuildMsPathChangeFsNum(arg, file, ms_path);
 

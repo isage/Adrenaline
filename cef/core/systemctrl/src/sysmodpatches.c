@@ -167,10 +167,6 @@ static int exitToVsh(SceSize args, void *argp) {
         _sceDisplaySetHoldMode(0);
     }
 
-    // reset some flags
-    SetUmdFile("");
-    sctrlSESetBootConfFileIndex(BOOT_MODE_NORMAL);
-
     int res = sctrlKernelExitVSH(NULL);
 
     pspSdkSetK1(k1);
@@ -377,10 +373,9 @@ int sceSystemFileGetIndexPatched(void *sfo, void *a1, void *a2) {
 
 int RunRebootPatched(u32 *params) {
     if ((char *)params[2] == NULL) {
-        if (g_rebootex_config.bootfileindex != BOOT_MODE_RECOVERY) {
-            g_rebootex_config.bootfileindex = BOOT_MODE_NORMAL;
+        if (g_rebootex_config.bootfileindex != BOOT_MODE_VSHUMD) {
+            memset(g_rebootex_config.umdfilename, 0, sizeof(g_rebootex_config.umdfilename));
         }
-        memset(g_rebootex_config.umdfilename, 0, sizeof(g_rebootex_config.umdfilename));
     }
 
     return RunReboot(params);

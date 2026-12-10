@@ -232,11 +232,6 @@ int sctrlKernelExitVSH(SceKernelLoadExecVSHParam *param) {
     // Reset rebootex stuff that is per title basis before exiting an app.
     memset(g_rebootex_config.title_id, 0, sizeof(g_rebootex_config.title_id));
 
-    // Set boot mode to normal on not recovery
-    if (g_rebootex_config.bootfileindex != BOOT_MODE_RECOVERY) {
-        sctrlSESetBootConfFileIndex(BOOT_MODE_NORMAL);
-    }
-
     int res = _sceKernelExitVSH(param);
 
     pspSdkSetK1(k1);
