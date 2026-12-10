@@ -30,6 +30,8 @@ The Adrenaline Project is two software projects in one: **Adrenaline Application
 - Configurable Memory Stick driver location
 - Configurable USB device to use when connecting Vita to devices via USB
 - Save states
+- Implements and handles missing emulated Media Engine's MPEG-4 Part 2 decoder
+- Unlocks limitation on the emulated Media Engine's AVC decoder
 
 ### Epinephrine CFW
 
