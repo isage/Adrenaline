@@ -1,12 +1,14 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include <pspsdk.h>
 #include <psperror.h>
 #include <pspiofilemgr.h>
 
 #include <systemctrl_se.h>
 
 #include "isofs_driver/isofs_driver.h"
+#include "../bits/iso_common.h"
 
 #define MAX_HANDLERS 32
 #define SIZE_OF_SECTORS (SECTOR_SIZE * 8) + 64
@@ -266,6 +268,10 @@ static int FindPathLBA(char *path, Iso9660DirectoryRecord *retRecord) {
 }
 
 int isofs_init() {
+    // Already INIT
+    if (g_sectors != NULL) {
+        return 0;
+    }
     g_sectors = oe_malloc(SIZE_OF_SECTORS);
     if (!g_sectors) {
         return -1;
@@ -294,6 +300,11 @@ int isofs_init() {
 }
 
 int isofs_fastinit() {
+    // Already INIT
+    if (g_sectors != NULL) {
+        return 0;
+    }
+
     g_sectors = oe_malloc(SIZE_OF_SECTORS);
     if (!g_sectors) {
         return -1;
@@ -308,6 +319,12 @@ int isofs_fastinit() {
     g_lastReadSize = 0;
 
     return 0;
+}
+
+int isofs_init_with(const char * isopath) {
+    strncpy(g_iso_fn, isopath, sizeof(g_iso_fn) - 1);
+
+    return isofs_init();
 }
 
 int isofs_exit() {
@@ -651,4 +668,40 @@ int isofs_getstat(const char *file, SceIoStat *stat) {
     }
 
     return 0;
+}
+
+int isofs_read_exact(SceUID fd, void *buffer, u32 size) {
+    u8 *p = buffer;
+    u32 remaining = size;
+
+    while (remaining > 0) {
+        int res = isofs_read(fd, (char *)p, remaining);
+        if (res < 0) {
+            return res;
+        }
+        if (res == 0) {
+            break;
+        }
+
+        p += res;
+        remaining -= res;
+    }
+
+    return size - remaining;
+}
+
+int isofs_get_file_info(const char *path, u32 *filesize, u32 *lba) {
+    int k1 = pspSdkSetK1(0);
+    SceIoStat stat;
+    int res = isofs_getstat(path, &stat);
+    if (res >= 0) {
+        if (filesize) {
+            *filesize = stat.st_size;
+        }
+        if (lba) {
+            *lba = stat.st_private[0];
+        }
+    }
+    pspSdkSetK1(k1);
+    return res;
 }

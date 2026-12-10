@@ -64,4 +64,8 @@ int isofs_read(SceUID fd, char *data, int len);
 SceOff isofs_lseek(SceUID fd, SceOff ofs, int whence);
 int isofs_getstat(const char *file, SceIoStat *stat);
 
+int isofs_init_with(const char * isopath);
+int isofs_read_exact(SceUID fd, void *buffer, u32 size);
+int isofs_get_file_info(const char *path, u32 *filesize, u32 *lba);
+
 #endif
