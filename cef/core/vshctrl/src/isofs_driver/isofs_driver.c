@@ -349,7 +349,7 @@ int isofs_reset() {
     return 0;
 }
 
-int isofs_open(char *file, int flags, SceMode mode) {
+int isofs_open(const char *file, int flags, SceMode mode) {
     Iso9660DirectoryRecord record;
     static char fullpath[256], path[256], filename[32];
 

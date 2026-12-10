@@ -341,7 +341,6 @@ char *GetPathDrive(const char *path) {
 
 SceUID sceIoDopenPatched(const char *dirname) {
     int res, game = 0;
-    SceUID video_fd;
     int k1 = pspSdkSetK1(0);
 
     if (is_video_path(dirname)) {

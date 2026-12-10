@@ -58,7 +58,7 @@ int isofs_init();
 int isofs_fastinit();
 int isofs_exit();
 int isofs_reset();
-int isofs_open(char *fullpath, int flags, SceMode mode);
+int isofs_open(const char *fullpath, int flags, SceMode mode);
 int isofs_close(SceUID fd);
 int isofs_read(SceUID fd, char *data, int len);
 SceOff isofs_lseek(SceUID fd, SceOff ofs, int whence);
