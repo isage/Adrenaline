@@ -35,6 +35,7 @@
 u8 g_set = 0;
 
 int (*g_vshmenu_ctrl)(SceCtrlData *pad_data, int count);
+SceCtrlData *g_last_control_data = NULL;
 
 int g_cpu_list[] = {0, 20, 75, 100, 133, 222, 266, 300, 333};
 int g_bus_list[] = {0, 10, 37, 50, 66, 111, 133, 150, 166};

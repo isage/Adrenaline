@@ -37,6 +37,9 @@ u32 g_firsttick;
 
 int g_has_categories_lite = 0;
 
+char g_mounted_iso[64] = {0};
+int g_has_umd_iso = 0;
+
 int OnModuleStart(SceModule *mod) {
     char *modname = mod->modname;
 
@@ -72,6 +75,16 @@ int module_start(SceSize args, void *argp) {
     }
 
     previous = sctrlHENSetStartModuleHandler(OnModuleStart);
+
+    // Always reset to NORMAL mode in VSH
+    // To avoid ISO mode That's used in homebrews in the next reboot
+    char *umdfile = sctrlSEGetUmdFile();
+    g_has_umd_iso = (umdfile[0] != 0 && sctrlSEGetBootConfFileIndex() == BOOT_MODE_VSHUMD);
+    if (g_has_umd_iso) {
+        strcpy(g_mounted_iso, umdfile);
+    }
+    sctrlSESetUmdFile("");
+    sctrlSESetBootConfFileIndex(BOOT_MODE_NORMAL);
 
     return 0;
 }

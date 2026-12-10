@@ -8,6 +8,9 @@
 extern SEConfigEPI g_cfw_config;
 
 extern int (*g_vshmenu_ctrl)(SceCtrlData *pad_data, int count);
+extern SceCtrlData *g_last_control_data;
+extern char g_mounted_iso[];
+extern int g_has_umd_iso;
 
 extern u8 g_set;
 extern int g_cpu_list[9];

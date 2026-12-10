@@ -6,6 +6,7 @@ add_cef_prx(vshctrl
     src/patch_io.c
     src/patch_vsh.c
     src/virtualpbpmgr.c
+    src/virtual_mp4.c
     src/virtualsfo.c
     src/vshctrl.c
     imports.S

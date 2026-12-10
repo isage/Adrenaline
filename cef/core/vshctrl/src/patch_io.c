@@ -34,6 +34,7 @@
 #include "externs.h"
 #include "patch_io.h"
 #include "virtualpbpmgr.h"
+#include "virtual_mp4.h"
 
 #define DUMMY_CAT_ISO_EXTENSION "     "
 #define MAX_FILES 128
@@ -340,7 +341,14 @@ char *GetPathDrive(const char *path) {
 
 SceUID sceIoDopenPatched(const char *dirname) {
     int res, game = 0;
+    SceUID video_fd;
     int k1 = pspSdkSetK1(0);
+
+    if (is_video_path(dirname)) {
+        res = videoIoDopen(dirname);
+        pspSdkSetK1(k1);
+        return res;
+    }
 
     int index = GetIsoIndex(dirname);
     if (index >= 0) {
@@ -390,6 +398,11 @@ SceUID sceIoDopenPatched(const char *dirname) {
 int sceIoDreadPatched(SceUID fd, SceIoDirent *dir) {
     int res;
     int k1 = pspSdkSetK1(0);
+
+    if (is_video_folder(fd)) {
+        res = videoIoDread(fd, dir);
+        goto exit;
+    }
 
     if (g_vpbpinited) {
         res = virtualpbp_dread(fd, dir);
@@ -456,6 +469,12 @@ int sceIoDclosePatched(SceUID fd) {
     int k1 = pspSdkSetK1(0);
     int res;
 
+    if (is_video_folder(fd)) {
+        res = videoIoDclose(fd);
+        pspSdkSetK1(k1);
+        return res;
+    }
+
     if (g_vpbpinited) {
         res = virtualpbp_close(fd);
         if (res >= 0) {
@@ -482,8 +501,14 @@ int sceIoDclosePatched(SceUID fd) {
 
 SceUID sceIoOpenPatched(const char *file, int flags, SceMode mode) {
     int k1 = pspSdkSetK1(0);
-
     int res = SCE_ENOENT;
+
+    if (is_video_path(file)){
+        res = videoIoOpen(file, flags, mode);
+        pspSdkSetK1(k1);
+        return res;
+    }
+
     int index = GetIsoIndex(file);
     if (index >= 0) {
         if (strcmp(strrchr(file, '/') + 1, "DOCUMENT.DAT") == 0) {
@@ -521,6 +546,12 @@ int sceIoClosePatched(SceUID fd) {
     int k1 = pspSdkSetK1(0);
     int res = -1;
 
+    if (is_video_file(fd)) {
+        res = videoIoClose(fd);
+        pspSdkSetK1(k1);
+        return res;
+    }
+
     if (g_vpbpinited) {
         res = virtualpbp_close(fd);
     }
@@ -537,6 +568,12 @@ int sceIoClosePatched(SceUID fd) {
 int sceIoReadPatched(SceUID fd, void *data, SceSize size) {
     int k1 = pspSdkSetK1(0);
     int res = -1;
+
+    if (is_video_file(fd)) {
+        res = videoIoRead(fd, data, size);
+        pspSdkSetK1(k1);
+        return res;
+    }
 
     if (g_vpbpinited) {
         res = virtualpbp_read(fd, data, size);
@@ -555,6 +592,12 @@ SceOff sceIoLseekPatched(SceUID fd, SceOff offset, int whence) {
     int k1 = pspSdkSetK1(0);
     int res = -1;
 
+    if (is_video_file(fd)) {
+        res = videoIoLseek(fd, offset, whence);
+        pspSdkSetK1(k1);
+        return res;
+    }
+
     if (g_vpbpinited) {
         res = virtualpbp_lseek(fd, offset, whence);
     }
@@ -572,6 +615,12 @@ int sceIoLseek32Patched(SceUID fd, int offset, int whence) {
     int k1 = pspSdkSetK1(0);
     int res = -1;
 
+    if (is_video_file(fd)) {
+        res = videoIoLseek(fd, offset, whence);
+        pspSdkSetK1(k1);
+        return res;
+    }
+
     if (g_vpbpinited) {
         res = virtualpbp_lseek(fd, offset, whence);
     }
@@ -587,6 +636,12 @@ int sceIoLseek32Patched(SceUID fd, int offset, int whence) {
 
 int sceIoGetstatPatched(const char *file, SceIoStat *stat) {
     int k1 = pspSdkSetK1(0);
+
+    if (is_video_path(file)) {
+        int video_res = videoIoGetstat(file, stat);
+        pspSdkSetK1(k1);
+        return video_res;
+    }
 
     if (strstr(file, DUMMY_CAT_ISO_EXTENSION)) {
         char *p = strrchr(file, '/');
@@ -675,6 +730,12 @@ int sceIoRemovePatched(const char *file) {
     int k1 = pspSdkSetK1(0);
 
     int res;
+
+    if (is_video_path(file)){
+        res = videoRemove(file);
+        return res;
+    }
+
     int index = GetIsoIndex(file);
     if (index >= 0) {
         res = virtualpbp_remove(index);

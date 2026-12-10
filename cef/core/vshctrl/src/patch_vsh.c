@@ -102,6 +102,7 @@ static const char *fix_path_on_ef(const char *file) {
 
 int sceCtrlReadBufferPositivePatched(SceCtrlData *pad_data, int count) {
     static SceUID modid = -1;
+    g_last_control_data = pad_data;
     int res = sceCtrlReadBufferPositive(pad_data, count);
     int k1 = pspSdkSetK1(0);
 
