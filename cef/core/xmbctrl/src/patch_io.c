@@ -4,6 +4,7 @@
 #include <adrenaline_log.h>
 #include <cfwmacros.h>
 #include <systemctrl.h>
+#include <systemctrl_epi.h>
 
 #include "xmbctrl.h"
 
@@ -30,12 +31,14 @@ static int is_ms_path(const char *path) {
 ////////////////////////////////////////////////////////////////////////////////
 
 SceUID sceIoDopenPatched(char *path) {
-    if (!g_is_ef_drive && is_ef_path(path)) {
-        path[0] = 'm';
-        path[1] = 's';
-    } else if (g_is_ef_drive && is_ms_path(path)) {
-        path[0] = 'e';
-        path[1] = 'f';
+    if (sctrlIsEfEnable()) {
+        if (!g_is_ef_drive && is_ef_path(path)) {
+            path[0] = 'm';
+            path[1] = 's';
+        } else if (g_is_ef_drive && is_ms_path(path)) {
+            path[0] = 'e';
+            path[1] = 'f';
+        }
     }
 
     SceUID fd = sceIoDopen(path);
@@ -45,12 +48,14 @@ SceUID sceIoDopenPatched(char *path) {
 }
 
 SceUID sceIoOpenPatched(char *file, int flags, SceMode mode) {
-    if (!g_is_ef_drive && is_ef_path(file)) {
-        file[0] = 'm';
-        file[1] = 's';
-    } else if (g_is_ef_drive && is_ms_path(file)) {
-        file[0] = 'e';
-        file[1] = 'f';
+    if (sctrlIsEfEnable()) {
+        if (!g_is_ef_drive && is_ef_path(file)) {
+            file[0] = 'm';
+            file[1] = 's';
+        } else if (g_is_ef_drive && is_ms_path(file)) {
+            file[0] = 'e';
+            file[1] = 'f';
+        }
     }
 
     SceUID fd = sceIoOpen(file, flags, mode);
@@ -60,12 +65,14 @@ SceUID sceIoOpenPatched(char *file, int flags, SceMode mode) {
 }
 
 int sceIoGetstatPatched(char *file, SceIoStat *stat) {
-    if (!g_is_ef_drive && is_ef_path(file)) {
-        file[0] = 'm';
-        file[1] = 's';
-    } else if (g_is_ef_drive && is_ms_path(file)) {
-        file[0] = 'e';
-        file[1] = 'f';
+    if (sctrlIsEfEnable()) {
+        if (!g_is_ef_drive && is_ef_path(file)) {
+            file[0] = 'm';
+            file[1] = 's';
+        } else if (g_is_ef_drive && is_ms_path(file)) {
+            file[0] = 'e';
+            file[1] = 'f';
+        }
     }
 
     int res = sceIoGetstat(file, stat);
@@ -75,12 +82,14 @@ int sceIoGetstatPatched(char *file, SceIoStat *stat) {
 }
 
 int sceIoChstatPatched(char *file, SceIoStat *stat, int bits) {
-    if (!g_is_ef_drive && is_ef_path(file)) {
-        file[0] = 'm';
-        file[1] = 's';
-    } else if (g_is_ef_drive && is_ms_path(file)) {
-        file[0] = 'e';
-        file[1] = 'f';
+    if (sctrlIsEfEnable()) {
+        if (!g_is_ef_drive && is_ef_path(file)) {
+            file[0] = 'm';
+            file[1] = 's';
+        } else if (g_is_ef_drive && is_ms_path(file)) {
+            file[0] = 'e';
+            file[1] = 'f';
+        }
     }
 
     int res = sceIoChstat(file, stat, bits);
@@ -90,12 +99,14 @@ int sceIoChstatPatched(char *file, SceIoStat *stat, int bits) {
 }
 
 int sceIoRemovePatched(char *file) {
-    if (!g_is_ef_drive && is_ef_path(file)) {
-        file[0] = 'm';
-        file[1] = 's';
-    } else if (g_is_ef_drive && is_ms_path(file)) {
-        file[0] = 'e';
-        file[1] = 'f';
+    if (sctrlIsEfEnable()) {
+        if (!g_is_ef_drive && is_ef_path(file)) {
+            file[0] = 'm';
+            file[1] = 's';
+        } else if (g_is_ef_drive && is_ms_path(file)) {
+            file[0] = 'e';
+            file[1] = 'f';
+        }
     }
 
     int res = sceIoRemove(file);
@@ -105,12 +116,14 @@ int sceIoRemovePatched(char *file) {
 }
 
 int sceIoRmdirPatched(char *path) {
-    if (!g_is_ef_drive && is_ef_path(path)) {
-        path[0] = 'm';
-        path[1] = 's';
-    } else if (g_is_ef_drive && is_ms_path(path)) {
-        path[0] = 'e';
-        path[1] = 'f';
+    if (sctrlIsEfEnable()) {
+        if (!g_is_ef_drive && is_ef_path(path)) {
+            path[0] = 'm';
+            path[1] = 's';
+        } else if (g_is_ef_drive && is_ms_path(path)) {
+            path[0] = 'e';
+            path[1] = 'f';
+        }
     }
 
     int res = sceIoRmdir(path);
@@ -119,12 +132,14 @@ int sceIoRmdirPatched(char *path) {
 }
 
 int sceIoMkdirPatched(char *dir, SceMode mode) {
-    if (!g_is_ef_drive && is_ef_path(dir)) {
-        dir[0] = 'm';
-        dir[1] = 's';
-    } else if (g_is_ef_drive && is_ms_path(dir)) {
-        dir[0] = 'e';
-        dir[1] = 'f';
+    if (sctrlIsEfEnable()) {
+        if (!g_is_ef_drive && is_ef_path(dir)) {
+            dir[0] = 'm';
+            dir[1] = 's';
+        } else if (g_is_ef_drive && is_ms_path(dir)) {
+            dir[0] = 'e';
+            dir[1] = 'f';
+        }
     }
 
     int res = sceIoMkdir(dir, mode);
@@ -135,12 +150,14 @@ int sceIoMkdirPatched(char *dir, SceMode mode) {
 int sceIoDevctlPatched(
     char *dev, unsigned int cmd, void *indata, int inlen, void *outdata, int outlen
 ) {
-    if (!g_is_ef_drive && is_ef_path(dev)) {
-        dev[0] = 'm';
-        dev[1] = 's';
-    } else if (g_is_ef_drive && is_ms_path(dev)) {
-        dev[0] = 'e';
-        dev[1] = 'f';
+    if (sctrlIsEfEnable()) {
+        if (!g_is_ef_drive && is_ef_path(dev)) {
+            dev[0] = 'm';
+            dev[1] = 's';
+        } else if (g_is_ef_drive && is_ms_path(dev)) {
+            dev[0] = 'e';
+            dev[1] = 'f';
+        }
     }
 
     int res = sceIoDevctl(dev, cmd, indata, inlen, outdata, outlen);
