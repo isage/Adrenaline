@@ -462,6 +462,15 @@ static int AdrenalineCompat(SceSize args, void *argp) {
         } else if (request->cmd == ADRENALINE_VITA_CMD_EF_DEVINFO) {
             g_devctl_use_ef = 1;
             res = 0;
+
+        } else if (request->cmd == ADRENALINE_VITA_CMD_POWER_LOCK) {
+            lockPower();
+            res = 0;
+
+        } else if (request->cmd == ADRENALINE_VITA_CMD_POWER_UNLOCK) {
+            unlockPower();
+            res = 0;
+
         }
 
         ScePspemuKermitSendResponse(KERMIT_MODE_EXTRA_2, request, (uint64_t)res);

@@ -37,6 +37,7 @@
 - Fix UB on virtualPBP initialization
 - Fix overflow on custom POPS `CONFIG.BIN` injection
 - Fix per-fd UMDemu seek/read delays not happening when reading virtual disc through `devctl`
+- Fix the patch that makes PSP native music player to continue to play music after system suspend
 - Fix slowness on read/seek system fonts by caching system fonts when used
   - Besides `Dissidia 012`, it potentially fix stuttering on other games that relies heavily on the system fonts
 - Refactor SystemControl and Pentazemin modules to use `sctrlHENSetSystemBootedHandler`

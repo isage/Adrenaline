@@ -40,6 +40,20 @@ PSP_MODULE_INFO("Pentazemin", 0x1007, 1, 0);
 static STMOD_HANDLER previous = NULL;
 static SYSBOOT_HANDLER sysboot_previous = NULL;
 
+static int MusicPlayerPowerTickThread(SceSize _args, void *_argp) {
+    while (1) {
+        if (sceKernelFindModuleByName("music_player_module") != NULL) {
+            sctrlSendAdrenalineCmd(ADRENALINE_VITA_CMD_POWER_LOCK, 0);
+        } else {
+            sctrlSendAdrenalineCmd(ADRENALINE_VITA_CMD_POWER_UNLOCK, 0);
+        }
+
+        sceKernelDelayThread(10 * 1000 * 1000);
+    }
+
+    return 0;
+}
+
 static void PentazeminOnSystemBooted(void) {
     initAdrenalineInfo();
     PatchVolatileMemBug();
@@ -58,6 +72,19 @@ static void PentazeminOnSystemBooted(void) {
 
     if (sysboot_previous != NULL) {
         sysboot_previous();
+    }
+
+    SceUID thid = sceKernelCreateThread(
+        "MusicPlayerPowerTick", MusicPlayerPowerTickThread, 0x10, 0x200, 0, NULL
+    );
+    if (thid < 0) {
+        logmsg("[ERROR]: Failed to create music player power tick thread\n");
+    } else {
+        int res = sceKernelStartThread(thid, 0, NULL);
+        if (res < 0) {
+            logmsg("[ERROR]: Failed to start music player power tick thread\n");
+            sceKernelDeleteThread(thid);
+        }
     }
 }
 
