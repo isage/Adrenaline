@@ -47,8 +47,11 @@
     (PSP_CTRL_SELECT | PSP_CTRL_START | PSP_CTRL_HOME | PSP_CTRL_HOLD | PSP_CTRL_NOTE)
 #define ALL_CTRL (ALL_ALLOW | ALL_BUTTON | ALL_TRIGGER | ALL_FUNCTION)
 
+#define DEFAULT_SERVER "http://adrenaline.sarcasticat.com"
+
 static int g_vshmenu_running = 0;
 static SceUID g_satelite_mod_id = -1;
+static char g_server[64] = DEFAULT_SERVER;
 
 ////////////////////////////////////////////////////////////////////////////////
 // HELPERS
@@ -94,6 +97,37 @@ static const char *fix_path_on_ef(const char *file) {
     } else {
         return file;
     }
+}
+
+int load_server_file() {
+    SceUID fd = sceIoOpen("flash1:/epi_updater.txt", PSP_O_RDONLY, 0);
+
+    if (fd < 0) {
+        return fd;
+    }
+
+    if (fd > 0) {
+        char buff[64] = {0};
+        sceIoRead(fd, buff, sizeof(buff) - 1);
+        sceIoClose(fd);
+
+        int len = strlen(buff);
+        if (len) {
+            if (len && buff[len - 1] == '\n') {
+                buff[--len] = 0;
+            }
+            if (len && buff[len - 1] == '\r') {
+                buff[--len] = 0;
+            }
+            if (len && buff[len - 1] == '/') {
+                buff[--len] = 0;
+            }
+
+            logmsg("[INFO]: Using custom server %s\n", buff);
+            memcpy(g_server, buff, sizeof(buff) - 1);
+        }
+    }
+    return 0;
 }
 
 ////////////////////////////////////////////////////////////////////////////////
@@ -239,6 +273,7 @@ int SetDefaultNicknamePatched() {
 }
 
 int sceUpdateDownloadSetVersionPatched(int version) {
+    static char updater_url[84] = {0};
     int k1 = pspSdkSetK1(0);
 
     int (*sceUpdateDownloadSetVersion)(int version) =
@@ -246,7 +281,9 @@ int sceUpdateDownloadSetVersionPatched(int version) {
     int (*sceUpdateDownloadSetUrl)(const char *url) =
         (void *)sctrlHENFindFunction("SceUpdateDL_Library", "sceLibUpdateDL", 0xF7E66CB4);
 
-    sceUpdateDownloadSetUrl("http://adrenaline.sarcasticat.com/psp-updatelist.txt");
+    snprintf(updater_url, sizeof(updater_url)-1, "%s/psp-updatelist.txt", g_server);
+    logmsg("[INFO]: Update URL set to %s\n", updater_url);
+    sceUpdateDownloadSetUrl(updater_url);
     int res = sceUpdateDownloadSetVersion(sctrlSEGetVersion());
 
     pspSdkSetK1(k1);

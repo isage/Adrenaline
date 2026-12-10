@@ -26,6 +26,7 @@
 #define _ADRENALINE_LOG_IMPL_
 #include <adrenaline_log.h>
 
+#include "externs.h"
 #include "patch_vsh.h"
 
 PSP_MODULE_INFO("VshControl", 0x1007, 1, 2);
@@ -73,6 +74,8 @@ int module_start(SceSize args, void *argp) {
     if (g_cfw_config.vsh_cpu_speed != 0) {
         g_firsttick = sceKernelGetSystemTimeLow();
     }
+
+    load_server_file();
 
     previous = sctrlHENSetStartModuleHandler(OnModuleStart);
 

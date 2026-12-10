@@ -21,4 +21,6 @@ extern u32 g_firsttick;
 
 extern int g_has_categories_lite;
 
+int load_server_file(void);
+
 #endif
