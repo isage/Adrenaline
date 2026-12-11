@@ -75,7 +75,7 @@ static void PentazeminOnSystemBooted(void) {
     }
 
     SceUID thid = sceKernelCreateThread(
-        "MusicPlayerPowerTick", MusicPlayerPowerTickThread, 0x10, 0x200, 0, NULL
+        "MusicPlayerPowerTick", MusicPlayerPowerTickThread, 0x10, 0x400, 0, NULL
     );
     if (thid < 0) {
         logmsg("[ERROR]: Failed to create music player power tick thread\n");
