@@ -103,6 +103,9 @@ int sceKernelStartModulePatched(
             argsize = sizeof(vshmain_args);
             argp = vshmain_args;
         }
+
+        // Remove region check in VSH
+        sctrlHookImportByNID(mod, "sceVshBridge", 0x5C2983C2, (void*)1);
     }
 
     if (custom_start_module_handler != NULL) {
