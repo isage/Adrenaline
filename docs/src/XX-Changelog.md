@@ -24,7 +24,7 @@
   - Change disc from multi-disc titles (e.g. `Final Fantasy Type-0`)
   - Change disc for older title bonus content (e.g. `Yu-Gi-Oh! GX: Tag Force` series)
 - Introduce Time Machine feature: Load entire ePSP firmware and CFW on Memory Stick
-  - For now it only supports ARK-5
+  - For now it only supports ARK-5 and TN-V2 (a.k.a. Adrenaline's v7.0.0 eCFW) **\[[link](https://github.com/PSP-Arkfive/TimeMachine)\]**
 - Add option to select PSP game plugin loading behavior **\[[docs](./08-CfwConfiguration.md#psp-gameapp-plugin-ram-partition)\]**
 - Add option to forcibly disable high memory layout **\[[docs](./08-CfwConfiguration.md#high-memory-layout)\]**
 - Make possible ISO drivers be used on VSH/XMB
@@ -46,7 +46,7 @@
   - Fix `Dissidia 012` stuttering on text-heavy menus by caching system fonts.
   - Fix `Gran Turismo` crashing when opening [Adrenaline Menu](./03-AdrenalineMenu.md)
   - Fix `Star Ocean: First Departure` having issues with caches (Inferno Cache when ISO/CISO, and MS Cache always).
-  - fix `DJ Max Clazziquai` audio desync issues.
+  - Fix `DJ Max Clazziquai` audio desync issues.
 
 - **DEV:** Introduce `sctrlHENSetSystemBootedHandler`
 	- It allows to set a handler that is called only once when the system just finished the boot sequence.
