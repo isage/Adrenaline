@@ -12,9 +12,9 @@
 #include <systemctrl_se.h>
 #include <vshctrl.h>
 
-#include "virtual_video_template.h"
-#include "isofs_driver/isofs_driver.h"
 #include "externs.h"
+#include "isofs_driver/isofs_driver.h"
+#include "virtual_video_template.h"
 
 // Fake UID to identify Virtual MP4
 #define FAKE_UID_XMB_VIDEO_ISO (FAKE_UID | 0xD1)
@@ -38,19 +38,20 @@ static const char *music_icon_path = "/UMD_AUDIO/ICON0.PNG"; // does this even e
 static const char *g_iso_modules[] = {
     "EPI-InfernoDriver", "EPI-March33Driver", "EPI-MEisoDriver", "EPI-GalaxyController"
 };
-static int (* _isoSwapUmdFile)(const char *new_file_path, char *previous, SceSize previous_size) = NULL;
-static int findSwapIsoFunction() {
+// static int (*_isoSwapUmdFile)(const char *new_file_path, char *previous, SceSize previous_size) = NULL;
+// static int findSwapIsoFunction() {
 
-    for (int i = 0; i < 4; i++) {
-        _isoSwapUmdFile = (void *)sctrlHENFindFunction(g_iso_modules[i], "isoCtrl_driver", 0xBBF7527A);
+//     for (int i = 0; i < 4; i++) {
+//         _isoSwapUmdFile =
+//             (void *)sctrlHENFindFunction(g_iso_modules[i], "isoCtrl_driver", 0xBBF7527A);
 
-        if (_isoSwapUmdFile != NULL) {
-            return 1;
-        }
-    }
+//         if (_isoSwapUmdFile != NULL) {
+//             return 1;
+//         }
+//     }
 
-    return 0;
-}
+//     return 0;
+// }
 
 // Mount an ISO on XMB (reboots the system with ISO driver instead of UMD)
 static void launch_umdvideo_mount(const char *path) {
@@ -65,16 +66,14 @@ static void launch_umdvideo_mount(const char *path) {
     //     int res = findSwapIsoFunction();
     // }
 
-
     // if (_isoSwapUmdFile != NULL) {
     //     _isoSwapUmdFile(path, NULL, 0);
     // } else {
-        sctrlSESetUmdFile(path);
-        sctrlSESetDiscType(type);
-        sctrlSESetBootConfFileIndex(BOOT_MODE_VSHUMD);
-        sctrlKernelExitVSH(NULL);
+    sctrlSESetUmdFile(path);
+    sctrlSESetDiscType(type);
+    sctrlSESetBootConfFileIndex(BOOT_MODE_VSHUMD);
+    sctrlKernelExitVSH(NULL);
     // }
-
 }
 
 // Get icon0.png size in a Video ISO
@@ -91,12 +90,12 @@ static void getIconStatFromISO(const char *isopath) {
 
     res = isofs_get_file_info(video_icon_path, &size, &lba);
     if (res < 0) {
-        res = isofs_get_file_info(music_icon_path, &size, &lba); // retry with UMD_AUDIO
+        // retry with UMD_AUDIO
+        res = isofs_get_file_info(music_icon_path, &size, &lba);
     }
     isofs_exit();
     if (res < 0) {
         icon_size = sizeof(smallpng);
-        ; // smallpng
         return;
     }
 
@@ -114,10 +113,12 @@ static void readIconFromISO(const char *isopath) {
         return;
     }
 
-    const char *file_to_open=video_icon_path;
+    const char *file_to_open = video_icon_path;
     res = isofs_get_file_info(video_icon_path, &size, &lba);
+
     if (res < 0) {
-        res = isofs_get_file_info(music_icon_path, &size, &lba); // retry with UMD_AUDIO
+        // retry with UMD_AUDIO
+        res = isofs_get_file_info(music_icon_path, &size, &lba);
         if (res > 0) {
             file_to_open = music_icon_path;
         }
@@ -226,26 +227,37 @@ static int user_input() {
 SceUID videoIoOpen(const char *file, u32 flags, u32 mode) {
     SceUID res = sceIoOpen(file, flags, mode); // passthrough
 
-    if (res < 0) { // failed, retry with ISO
+    // failed, retry with ISO
+    if (res < 0) {
         int k1 = pspSdkSetK1(0);
         char isopath[255];
         strcpy(isopath, isovideo_dir);
+        // adjust device (psp go)
         isopath[0] = file[0];
-        isopath[1] = file[1]; // adjust device (psp go)
+        isopath[1] = file[1];
         char *filename = strrchr(file, '/');
-        if (filename) { // filename found
-            strcat(isopath, filename); // redirect to /ISO/VIDEO/
-            char *ext = strstr(isopath, ".mp4");
-            if (ext) { // .mp4 extension found
+        if (filename) {
+            // redirect to /ISO/VIDEO/
+            strcat(isopath, filename);
+            char *ext = strstr(isopath, ".iso.mp4");
+            // .mp4 extension found
+            if (ext) {
                 SceIoStat stat;
-                strcpy(ext, ".iso"); // replace .mp4 with .iso
-                if (sceIoGetstat(isopath, &stat) >= 0) { // ISO file exists
-                    res = FAKE_UID_XMB_VIDEO_ISO; // adjust error value with fake uid
-                    file_pos = 0; // reset file position
+                // replace .mp4 with .iso
+                ext[4] = 0;
+                // strcpy(ext, ".iso");
+                // ISO file exists
+                if (sceIoGetstat(isopath, &stat) >= 0) {
+                    // adjust error value with fake uid
+                    res = FAKE_UID_XMB_VIDEO_ISO;
+                    // reset file position
+                    file_pos = 0;
                     // super nasty solution for detecting that you are trying to play a Video ISO
                     // file
                     if (user_input()) {
-                        launch_umdvideo_mount(isopath); // launch ISO file
+                        // launch ISO file
+                        launch_umdvideo_mount(isopath);
+                        return 0;
                     }
                     // read icon0.png from the ISO to make it viable in the XMB
                     readIconFromISO(isopath);
@@ -262,15 +274,22 @@ SceUID videoIoOpen(const char *file, u32 flags, u32 mode) {
 SceUID videoIoDopen(const char *dir) {
     SceUID res = sceIoDopen(dir);
 
-    video_dir[0] = dir[0]; // adjust device (psp go)
+    // adjust device (psp go)
+    video_dir[0] = dir[0];
     video_dir[1] = dir[1];
-    if (strcasecmp(dir, video_dir) == 0) { // check if /VIDEO/ folder has been opened
-        video_dd = res;
+    // check if /VIDEO/ folder has been opened
+    if (strcasecmp(dir, video_dir) == 0) {
         int k1 = pspSdkSetK1(0);
-        isovideo_dir[0] = dir[0]; // adjust device (psp go)
+        // adjust device (psp go)
+        isovideo_dir[0] = dir[0];
         isovideo_dir[1] = dir[1];
-        isovideo_fd = sceIoDopen(isovideo_dir); // open /ISO/VIDEO/ folder too
+        // open /ISO/VIDEO/ folder too
+        isovideo_fd = sceIoDopen(isovideo_dir);
         pspSdkSetK1(k1);
+        if (res < 0) {
+            res = FAKE_UID_XMB_VIDEO_ISO;
+        }
+        video_dd = res;
     }
 
     return res;
@@ -280,22 +299,31 @@ SceUID videoIoDopen(const char *dir) {
 int videoIoGetstat(const char *path, SceIoStat *stat) {
     int res = sceIoGetstat(path, stat);
 
-    if (res < 0) { // failed, retry
+    // failed, retry
+    if (res < 0) {
         int k1 = pspSdkSetK1(0);
         char isopath[255];
-        strcpy(isopath, isovideo_dir); // retry with /ISO/VIDEO/
+        // retry with /ISO/VIDEO/
+        strcpy(isopath, isovideo_dir);
+        // adjust device (psp go)
         isopath[0] = path[0];
-        isopath[1] = path[1]; // adjust device (psp go)
+        isopath[1] = path[1];
         char *filename = strrchr(path, '/');
-        if (filename) { // file name found
+        if (filename) {
             strcat(isopath, filename);
-            char *ext = strstr(isopath, ".mp4");
-            if (ext) { // .mp4 extension found
-                strcpy(ext, ".iso"); // retry with .iso
+            char *ext = strstr(isopath, ".iso.mp4");
+            // .mp4 extension found
+            if (ext) {
+                // retry with .iso
+                ext[4] = 0;
+                // strcpy(ext, ".iso");
                 res = sceIoGetstat(isopath, stat);
-                if (res >= 0) { // ISO file found
-                    getIconStatFromISO(isopath); // get size of ISO's icon0.png
-                    stat->st_size = sizeof(smallvid) + icon_size; // adjust virtual mp4 file size
+                // ISO file found
+                if (res >= 0) {
+                    // get size of ISO's icon0.png
+                    getIconStatFromISO(isopath);
+                    // adjust virtual mp4 file size
+                    stat->st_size = sizeof(smallvid) + icon_size;
                 }
             }
         }
@@ -308,31 +336,41 @@ int videoIoGetstat(const char *path, SceIoStat *stat) {
 // sceIoRead for Video ISO
 int videoIoRead(SceUID fd, void *buf, u32 size) {
 
-    if (fd == FAKE_UID_XMB_VIDEO_ISO) { // Fake UID of Virtual MP4 file
-        if (file_pos >= sizeof(smallvid) + icon_size) { // Out of Bouds read
+    // Fake UID of Virtual MP4 file
+    if (fd == FAKE_UID_XMB_VIDEO_ISO) {
+        // Out of Bouds read
+        if (file_pos >= sizeof(smallvid) + icon_size) {
             return 0;
         }
-        if (file_pos + size > sizeof(smallvid) + icon_size) { // more data requested than available
+        // more data requested than available
+        if (file_pos + size > sizeof(smallvid) + icon_size) {
             size = sizeof(smallvid) + icon_size - file_pos;
         }
 
-        if (file_pos < sizeof(smallvid)) { // current position is within mp4 header
-            if (file_pos + size
-                > sizeof(smallvid)) { // data to be read is split between mp4 header and png icon
-                int size_1 =
-                    sizeof(smallvid) - file_pos; // calculate how much from mp4 header to read
-                int size_2 =
-                    file_pos + size - sizeof(smallvid); // calculate how much from png to read
-                memcpy(buf, &smallvid[file_pos], size_1); // read from mp4 header
-                memcpy((u8 *)buf + size_1, icon_data, size_2); // read from png icon
-            } else { // only mp4 header needs to be read
+        // current position is within mp4 header
+        if (file_pos < sizeof(smallvid)) {
+            // data to be read is split between mp4 header and png icon
+            if (file_pos + size > sizeof(smallvid)) {
+                // calculate how much from mp4 header to read
+                int size_1 = sizeof(smallvid) - file_pos;
+                // calculate how much from png to read
+                int size_2 = file_pos + size - sizeof(smallvid);
+                // read from mp4 header
+                memcpy(buf, &smallvid[file_pos], size_1);
+                // read from png icon
+                memcpy((u8 *)buf + size_1, icon_data, size_2);
+
+            } else {
+                // only mp4 header needs to be read
                 memcpy(buf, &smallvid[file_pos], size);
             }
-        } else { // only png icon needs to be read
+        } else {
+            // only png icon needs to be read
             memcpy(buf, &icon_data[file_pos - sizeof(smallvid)], size);
         }
 
-        file_pos += size; // adjust virtual file position
+        // adjust virtual file position
+        file_pos += size;
         return size;
     }
 
@@ -343,23 +381,32 @@ int videoIoRead(SceUID fd, void *buf, u32 size) {
 int videoIoDread(SceUID fd, SceIoDirent *dir) {
     int res = sceIoDread(fd, dir);
 
-    if (res == 0) { // no more items being read in /VIDEO/ folder
+    // no more items being read in /VIDEO/ folder
+    if (res == 0 || fd == FAKE_UID_XMB_VIDEO_ISO) {
         int k1 = pspSdkSetK1(0);
-        res = sceIoDread(isovideo_fd, dir); // continue reading items from /ISO/VIDEO/
-        if (res > 0 && dir->d_name[0] != '.') { // got valid item
+        // continue reading items from /ISO/VIDEO/
+        res = sceIoDread(isovideo_fd, dir);
+        // got valid item
+        if (res > 0 && dir->d_name[0] != '.') {
             char *ext = strrchr(dir->d_name, '.');
+            // replace extension with .mp4
             if (ext) {
-                strcpy(ext, ".mp4"); // replace extension with .mp4
+                strcpy(ext, ".iso.mp4");
             }
-            if (dir->d_private) { // adjust private dirent data
+            // adjust private dirent data
+            if (dir->d_private) {
                 SceIoFatDirentPrivate *pri_dirent = dir->d_private;
-                ext = strrchr(pri_dirent->l_name, '.'); // long file name
+                // long file name
+                ext = strrchr(pri_dirent->l_name, '.');
                 if (ext) {
-                    strcpy(ext, ".mp4"); // change extension to .mp4
+                    // change extension to .mp4
+                    strcpy(ext, ".iso.mp4");
                 }
-                ext = strrchr(pri_dirent->s_name, '.'); // short file name
+                // short file name
+                ext = strrchr(pri_dirent->s_name, '.');
                 if (ext) {
-                    strcpy(ext, ".MP4"); // change extension to .MP4
+                    // change extension to .MP4
+                    strcpy(ext, ".MP4");
                 }
             }
         }
@@ -375,7 +422,8 @@ int videoIoClose(SceUID fd) {
         return sceIoClose(fd);
     }
 
-    file_pos = 0; // reset file position
+    // reset file position
+    file_pos = 0;
 
     // free icon data
     if (icon_data) {
@@ -390,10 +438,13 @@ int videoIoClose(SceUID fd) {
 // sceIoDclose for Video ISO
 int videoIoDclose(SceUID fd) {
     int res = sceIoDclose(fd);
-    if (fd == video_dd) { // when closing /VIDEO/, close /ISO/VIDEO/ too
-        int k1 = pspSdkSetK1(0);
-        sceIoDclose(isovideo_fd);
-        pspSdkSetK1(k1);
+    // when closing /VIDEO/, close /ISO/VIDEO/ too
+    if (fd == video_dd) {
+        if (isovideo_fd != fd) {
+            int k1 = pspSdkSetK1(0);
+            sceIoDclose(isovideo_fd);
+            pspSdkSetK1(k1);
+        }
         video_dd = -1;
         isovideo_fd = -1;
     }
@@ -405,7 +456,8 @@ SceOff videoIoLseek(SceUID fd, SceOff offset, int whence) {
     if (fd != FAKE_UID_XMB_VIDEO_ISO) {
         return sceIoLseek(fd, offset, whence);
     }
-    switch (whence) { // adjust virtual mp4 file position
+    // adjust virtual mp4 file position
+    switch (whence) {
         case PSP_SEEK_SET:
             file_pos = offset;
             break;
@@ -423,30 +475,35 @@ SceOff videoIoLseek(SceUID fd, SceOff offset, int whence) {
 int videoRemove(const char *file) {
     int res = sceIoRemove(file);
 
-    if (res < 0) { // failed, retry with Video ISO
+    // failed, retry with Video ISO
+    if (res < 0) {
         int k1 = pspSdkSetK1(0);
         char *filename;
         char path[256];
         // redirect file to /ISO/VIDEO/ folder
+        // redirect device (psp go)
         isovideo_dir[0] = file[0];
-        isovideo_dir[1] = file[1]; // redirect device (psp go)
+        isovideo_dir[1] = file[1];
         strcpy(path, isovideo_dir);
-        filename = strrchr(file, '/'); // find file name
+        // find file name
+        filename = strrchr(file, '/');
         if (filename) {
             strcat(path, filename);
         }
         // find .mp4 extension
-        filename = strstr(path, ".mp4");
+        filename = strstr(path, ".iso.mp4");
         // replace with .iso
         if (filename) {
-            strcpy(filename, ".iso");
+            filename[4] = 0;
+            // strcpy(filename, ".iso");
         }
         // retry sceIoRemove
         res = sceIoRemove(path);
         pspSdkSetK1(k1);
 
         if (res >= 0 && strcasecmp(g_mounted_iso, path) == 0) {
-            sctrlKernelExitVSH(NULL); // trigger reboot if we have deleted the currently mounted ISO
+            // trigger reboot if we have deleted the currently mounted ISO
+            sctrlKernelExitVSH(NULL);
         }
     }
 
