@@ -1,49 +1,115 @@
-6.61 Adrenaline
-================================================================================
+# Changelog
 
-A software that transforms your PS Vita into a two-in-one device
+### Changelog v8.0.2
+- Fix the PS1 overlay image not processing correctly
+- Fix Saved Data Utility not opening with System Storage set to disabled.
+- Fix XMB Memory Stick item showing zero free space after accessing Saved Data Utility
+- Fix plugins failing to load on POPS (PS1 titles)
+- Fix crash in opening context menu when XMB CFW Settings is disabled
+- Fix Uncategorized category on Categories Lite showing corrupt icons
+- Refactor: Don't try to load userlevel plugins on extra RAM
+- Refactor: Make fake TotalFreeMem more precise
+- DEV: Fix guglue library not exported with weak reference support
+- Feature: Upgrade the design of the updater
 
-What is Adrenaline?
--------------------
-Adrenaline is a software that modifies the official PSP Emulator using [taiHEN CFW framework](https://github.com/yifanlu/taiHEN)
-to make it run a PSP 6.61 custom firmware. Thanks to the power of taiHEN, Adrenaline can
-inject custom code into the IPL which allows unsigned code to run at boottime.
+### Changelog v8.0.1
+- Fixed Categories Lite not able to find the categorized ISO files
 
-How to update
--------------
-If you have already been using Adrenaline, simply open Adrenaline.vpk as zip file and copy all modules from sce_module to `ux0:app/PSPEMUCFW/sce_module`. **reboot afterwards**
+### Changelog v8.0.0
+Adrenaline
+- Add option to select the vPSP Custom Firmware to use
+- Add Scale2x graphical filter options
+- Add Scale2x Plus graphical filter options
+- Add Scale3x graphical filter options
+- Add image overlay filter for PS1 game/apps
+- Add an option to select a System Storage location to expose ef0: to the chosen CFW.
+- Implement a GPU-rendered VSH Menu
+- The classical version is still available through configuration
+- "Fix" manual double launch on first install
+- Improve frame pacing on Original graphics filtering
+- Implement hold Square to hide Adrenaline Menu on graphics-related settings
+- Pauses PSP game when Adrenaline Menu is opened
+- Implement the ability to hide the Adrenaline Menu to better look at the screen for differences
 
-Alternatively, you can download [this file](http://adrenaline.sarcasticat.com/EBOOT.PBP) and use [VitaShell](https://github.com/RealYoti/VitaShell/releases) to copy it to the `ux0:/pspemu/PSP/GAME/UPDATE/` directory. Afterwards, launch Adrenaline and run the update application.
+Epinephrine CFW
+- Breaking change: New plugin configuration format
+- Only one configuration file /pspemu/seplugins/plugins.txt for all runlevels
+- Finer control over when to enable/disable plugins
+- Support for plugins in specific games
+- Support for plugin only on homebrew apps
+- Migration instructions in the docs
+- Update the Inferno Driver to Inferno 2
+- Introduce March33 Driver v2: An evolution of the March33 ISO driver
+- Introduce MinimalEdition Driver v2: An evolution of the ME ISO driver
+- Introduce an improved implementation of the GalaxyController
+- Add support for launching JSO, ZSO, CSOv2, and DAX compressed ISO formats using any ISO driver.
+- Add support for per-file descriptor UMD seek/read speed emulation to ISO drivers
+- Add CFW file hider in games
+- Introduce CFW Settings on the XMB
+- Introduce Plugin Manager on the XMB
+- Add support to show the System Storage on the XMB
+- Improve stability of the Force High Memory CFW option
+- Improve the speed and efficiency of all UMDemu ISO drivers
+- Add Custom POPS Configuration injection for custom or converted PS1 game/apps
+- Patch libcrypt for custom or converted PS1 game/apps
+- Add Memory Stick Cache to speedup I/O operations in the Memory Stick drive (ms0)
+- Add Use Graphic Engine 2 and Use Media Engine 2 advanced CFW options
+- Add Fake max free memory advanced CFW option
+- Add Hide CFW files in PSP games general CFW option
+- Add TTY redirection advanced CFW option
+- Add support to show app version on XMB info for ISO games
+- Support to show the correct version with game updates (PBOOT.PBP)
+- Implement "Hold L while launching apps" to not load plugins
+- Implement "Hold R while launching ISO apps/games" to execute BOOT.BIN instead of EBOOT.BIN
+- Implement PSP native music player and SenseMe to continue to play music after system suspend
+- Add quick exit to VSH key combos
+- PSP games/homebrew: L+R+Down+Select or L+R+Down+Start
+- PS1 games: L2+R2+Down+Select or L2+R2+Down+Start
+- Fix recovery menu crashing on empty plugin list when d-pad is clicked.
+- Fix module privilege level reset on official apps wrongly and set it to the user privilege level on homebrews
+- Fix SenseMe launch error
+- Fix potential issues related to privilege level for other official apps
+- Fix homebrew software not able to call some sceKernelLoadModule* functions that they should be able to use
 
-If you already installed 7.1.0 or later, you can also use the 'System Update' button from the XMB to download the update with the console itself.
+Game Compatibility:
+- Fix PBP collection games (e.g. Ys I&II, Sega Genesis Collection) crashing after game selection
+- Fix BEATS custom tracks
+- Fix the infinite loading screen on Jackass: The Game
+- Fix The Simpsons Game crashing during the start of the game
+- Fix TwinBee Portable crashing when not using English or Japanese language
+- Fix Smakdown vs RAW 2009 by bypassing anti-CFW check
+- Fix Smakdown vs RAW 2010 by bypassing anti-CFW check
+- Fix Smakdown vs RAW 2011 by bypassing anti-CFW check
+- Fix Aces of War by bypassing anti-CFW check
+- Fix Pangya Fantasy Golf by bypassing anti-CFW check
+- Fix freeze on Bust-A-Move by bypassing anti-CFW check
+- Fix Lego Star Wars II WLAN switch state wrongly returning "off"
+- Fix Megpoid the Music# audio and synchronization issues when run as ISO/CISO
+- Patch to remove the "overclocked" message on ATV Pro
+- Fix Rainbow Six: Vegas instabilities with high memory layout options
+- Fix Assassin's Creed: Bloodlines instabilities with Stable high memory layout
+- Fix PaRappa The Rapper instabilities with Stable high memory layout
+- Fix Tony Hawk's Underground 2: Remix (US) erroring with a lack of space on save
+- Fix DJ Max by bypassing anti-CFW checks
 
-How to install
---------------
-Please only do this approach for a fresh installation, otherwise please refer to the guide above.
-
-1. Remove the Adrenaline bubble and the `ux0:app/PSPEMUCFW/sce_module/adrenaline_kernel.skprx` path from the taiHEN config.txt and finally reboot your device.
-2. Download [Adrenaline.vpk](https://github.com/isage/Adrenaline/releases) and install it using [VitaShell](https://github.com/RealYoti/VitaShell/releases).
-3. Launch Adrenaline and press ❌ to download the 6.61 firmware. After finishing it will automatically terminate.
-4. Relaunch Adrenaline, this time it will go into pspemu mode. Follow the instructions on screen.
-
-Getting rid of double launch bug
---------------------------------
-Adrenaline has been redesigned in `6.61 Adrenaline-6`, so you'd need to launch Adrenaline twice every time you reboot your device. To get rid of that, simply write this line to `*KERNEL`
-
-```text
-*KERNEL
-ux0:app/PSPEMUCFW/sce_module/adrenaline_kernel.skprx
-```
-
-Manuals for ISO games
----------------------
-Adrenaline now supports displaying manuals for ISO-format games:
-1. Obtain/create DOCUMENT.DAT for your game.
-2. Rename it to <your_iso_name>.DAT and place next to it.
-E.g.: if you have `ux0:/pspemu/ISO/MYGAME.iso` name your manual `ux0:/pspemu/ISO/MYGAME.DAT`
-
-Changelog
----------
+Developer environment
+- DEV: Introduce the CFW library SysclibForUser: Export many C-lib functions for app and user-level plugins developers to use to help avoid linking to newlibc and reduce binary size
+- DEV: Expand CFW libraries API
+- DEV: Improve CFW API compatibility with other CFWs' API (M33, ME, PRO, and ARK): KUBridge, SystemCtrlForUser, SystemCtrlForKernel, and SysclibForUser
+- DEV: Introduce CFW API to use sceGU on XMB/VSH: guglue
+- DEV: Add support for MEMSIZE=2 (to request only stable extra RAM)
+- DEV: Add support for EFAWARE=1
+- DEV: Make PSPemu sceKernelPowerTick to behave as the VITA sceKernelPowerTick
+- DEV: Introduce Adrenaline Log, a C header library that developers can use even outside of Adrenaline (i.e. your project)
+- DEV: Fix homebrew software not able to call some sceKernelLoadModule* functions that they should be able to use
+- DEV: Add stubs for the UMDemu ISO drivers
+- DEV: Add NID translation table to sceAudioRouting_driver (Improve plugin compatibility)
+- DEV: Create, use, and share with ARK a PSP CFW SDK
+- DEV: Split patches to make vPSP possible in its own module: Pentazemin
+- DEV: Load user plugins to extra memory if possible
+- Internal: Big refactoring to better share code and modules
+- Internal: Some code reorganization
+- Internal: Code clean ups
 
 ### Changelog v7.1.7
 - Fix autoboot.
@@ -206,23 +272,3 @@ official settings, then apply the custom screen mode. On the other hand, if you 
 - Fixed sound issue in 'MotorStorm' and some other games.
 - Fixed bug where 'ms0:/MUSIC' and 'ms0:/PICTURE' were not found in XMB.
 - Fixed bug where changing options in the official settings menu didn't have any effect.
-
-# Building
-
-## Dependencies
-- [pspsdk](https://pspdev.github.io/) + psp-packer binary in your $PATH
-- [vitasdk](https://vitasdk.org/)
-- [python3](https://www.python.org/downloads/)
-
-## Building
-- `psp-cmake -S cef -B cef/build -DCMAKE_BUILD_TYPE=Release`
-- `cmake --build cef/build`
-- `cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DCEF_CMAKE=1`
-- `cmake --build build`
-- grab VKP from `build/bubble/`
-
-## Building updater
-- Build adrenaline (sse above)
-- (optionally) modify `cef/updater/psp-updatelist.template`
-- `cmake --build build --target updater`
-- resulting files are `EBOOT.PBP` and `psp-updatelist.txt` at `build/updater`
