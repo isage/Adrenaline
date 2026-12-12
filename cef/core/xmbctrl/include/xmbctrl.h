@@ -251,6 +251,7 @@ void PatchAuthPlugin(u32 text_addr, u32 text_size);
 void PatchSysconfPlugin(u32 text_addr, u32 text_size);
 void PatchGamePlugin(SceModule *mod);
 void PatchSavedataPlugin(SceModule *mod);
+void PatchVideoPlugin(SceModule *mod);
 void PatchIo(SceModule *mod);
 void patchVshClock(u32 addr);
 

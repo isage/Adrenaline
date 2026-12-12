@@ -123,8 +123,8 @@ ItemOptions g_item_opts[] = {
 };
 
 TimeMachineOptions g_tm_paths[N_TM_OPTION] = {
-    {"6.61 ARK", "V661ARK/reboot.prx"},
-    {"6.61 TN-V2", "V661TN/reboot.prx"},
+    {  "6.61 ARK", "V661ARK/reboot.prx"},
+    {"6.61 TN-V2",  "V661TN/reboot.prx"},
 };
 
 u8 g_tm_installs[N_TM_OPTION] = {0};
@@ -181,6 +181,9 @@ int OnModuleStart(SceModule *mod) {
 
     } else if (paf_strcmp(modname, "sceVshSDPlugin_Module") == 0 && sctrlIsEfEnable()) {
         PatchSavedataPlugin(mod);
+
+    } else if (paf_strcmp(modname, "msvideo_main_plugin_module") == 0) {
+        PatchVideoPlugin(mod);
     }
 
     return 0;

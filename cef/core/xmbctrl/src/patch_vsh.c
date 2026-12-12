@@ -106,6 +106,11 @@ static void (*OnRetry)() = NULL;
 static void (*AddSysconfItem)(u32 *option, SceSysconfItem **item) = NULL;
 static void (*OnInitMenuPspConfig)() = NULL;
 
+static int (*pathToStr)(void *pathObj, char *buf, int size) = NULL;
+static void (*MsvOptionMenu_Execute)(u32 *m, int slot) = NULL;
+static void (*MsvOptionMenu_SetItemLabel)(u32 *m, void *item, u32 *ev, void *unused) = NULL;
+static const u16 txt_mount[] = {'P', 'l', 'a', 'y','/','M', 'o', 'u', 'n', 't', 0};
+
 static void *addCustomVshItem(int id, char *text, int action_arg, SceVshItem *orig) {
     SceVshItem *item = (SceVshItem *)paf_malloc(sizeof(SceVshItem));
     paf_memcpy(item, orig, sizeof(SceVshItem));
@@ -863,6 +868,69 @@ static int RegisterDriveCallbacksPatched(u32 drives, int unk0, int unk2, int unk
     return res;
 }
 
+static u32 *g_curr_item = NULL;
+static void MsvOptionMenu_ExecutePatched(u32 *m, int slot) {
+    // int code = ((int *)(text_addr + 0xc35e0))[m->mode * 4 + slot];
+    // if (code == 4) {
+    //     if (m->entry && m->list) my_action(m->entry, m->list);
+    //     return;
+    // }
+
+    static char g_rel[0x410];
+    // static char g_full[0x418];
+
+    logmsg("MsvOptionMenu_ExecutePatched: %d\n", slot);
+
+    u32 *list = (u32 *)m[0x28 / 4];
+    u32 *entry = (u32 *)m[0x24 / 4];
+
+    logmsg("list: 0x%x, entry: 0x%x\n", list, entry);
+
+    if (list && entry && slot == 0) {
+        int mode = (int)m[0x3c / 4];
+
+        u8 *pathObj = (u8 *)entry + 0x44;
+        int root = *(int *)(pathObj + 4);
+        logmsg("root: %s\n", root == 0 ? "ms0:" : root == 1 ? "ef0" : "unk");
+
+        int n = pathToStr(pathObj, g_rel, sizeof(g_rel)); // e.g. "/VIDEO/foo.MP4"
+        if (n < 0) {
+
+            return;
+        }
+
+        logmsg("video path: %s\n", g_rel);
+
+        if (paf_strstr(g_rel, ".iso.mp4") && g_curr_item) {
+            u32 *vtbl = (u32 *)g_curr_item[0];
+            SetTextFn setText = (SetTextFn)vtbl[0xb4 / 4];
+            PafWString s = {(u16 *)txt_mount, 10};
+            setText(g_curr_item, &s, (slot << 16) | 0xc8);
+            return;
+        }
+    }
+
+    MsvOptionMenu_Execute(m, slot);
+}
+#include <string.h>
+static void MsvOptionMenu_SetItemLabelPatched(u32 *m, u32 *item, u32 *ev, void *unused) {
+    u32 mode = m[0x3c / 4];
+    u32 slot = ev[0xc / 4];
+
+    logmsg("*MsvOptionMenu_SetItemLabel mode: 0x%x, slot: 0x%x\n", mode, slot);
+
+    MsvOptionMenu_SetItemLabel(m, item, ev, unused);
+
+    if (mode == 0 && slot == 0) {
+        g_curr_item = item;
+        logmsg("*setting custom label\n");
+        u32 *vtbl = (u32 *)item[0];
+        SetTextFn setText = (SetTextFn)vtbl[0xb4 / 4];
+        PafWString s = {(u16 *)txt_mount, 10};
+        setText(item, &s, (slot << 16) | 0xc8);
+    }
+}
+
 ////////////////////////////////////////////////////////////////////////////////
 // MODULE PATCHERS
 ////////////////////////////////////////////////////////////////////////////////
@@ -1014,5 +1082,18 @@ void PatchSysconfPlugin(u32 text_addr, u32 text_size) {
         }
     }
 
+    sctrlFlushCache();
+}
+
+void PatchVideoPlugin(SceModule *mod) {
+    logmsg("Patching video_main_plugin_module\n");
+    u32 text_addr = mod->text_addr;
+    pathToStr = (void *)text_addr + 0xa31ec;
+    HIJACK_FUNCTION(text_addr + 0x15ef4, MsvOptionMenu_ExecutePatched, MsvOptionMenu_Execute);
+    HIJACK_FUNCTION(
+        text_addr + 0x16094, MsvOptionMenu_SetItemLabelPatched, MsvOptionMenu_SetItemLabel
+    );
+    VWRITE32(text_addr + 0xc35ec, 4);
+    VWRITE32(text_addr + 0xc3640, 4);
     sctrlFlushCache();
 }
