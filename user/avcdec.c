@@ -101,6 +101,7 @@
 #include <psp2/kernel/processmgr.h>
 #include <psp2/kernel/sysmem.h>
 #include <psp2/kernel/threadmgr.h>
+#include <psp2/kernel/dmac.h>
 #include <psp2/videodec.h>
 #include <taihen.h>
 
@@ -333,12 +334,32 @@ static uint32_t FieldMode(const SceAvcdecInfo *info) {
     return mode;
 }
 
+static int g_weave_dma = -1;
+
+static int DmaCopy(void *dst, const void *src, uint32_t size) {
+    if (g_weave_dma == 0) {
+        memcpy(dst, src, size);
+        return 0;
+    }
+
+    int res = sceDmacMemcpy(dst, src, size);
+
+    if (res < 0) {
+        g_weave_dma = 0;
+        memcpy(dst, src, size);
+        return res;
+    }
+
+    g_weave_dma = 1;
+    return res;
+}
+
 static void CopyRows(
     uint8_t *dst, uint32_t dst_pitch, const uint8_t *src, uint32_t src_pitch, uint32_t width,
     uint32_t rows
 ) {
     for (uint32_t y = 0; y < rows; y++) {
-        memcpy(dst + y * dst_pitch, src + y * src_pitch, width);
+        DmaCopy(dst + y * dst_pitch, src + y * src_pitch, width);
     }
 }
 
@@ -406,7 +427,7 @@ static void WeaveFields(void) {
     }
 
     /* One sequential read of the picture, then rows back from cached memory */
-    memcpy(g_weave_buf, base, 2 * half);
+    DmaCopy(g_weave_buf, base, 2 * half);
 
     const uint8_t *top = g_weave_buf + (g_fields.top_first ? 0 : half),
                   *bottom = g_weave_buf + (g_fields.top_first ? half : 0);
