@@ -35,6 +35,13 @@ Pentazemin is a special eCFW module of Epinephrine that is responsible to do nec
 
 Although this is developed alongside Epinephrine, the module itself is CFW agnostic, for that reason, other eCFW can load it to receive the integrations with Adrenaline "for free", ARK-5 does this. Than means that all new developments and improvements in this module goes to all eCFW modules that use it.
 
+----
+
+Documentation
+-------------
+
+The detailed documentation can be found in the [Adrenaline Manual Site](https://adrenaline.sarcasticat.com/docs/).
+
 How to update
 -------------
 If you have already been using Adrenaline, simply open Adrenaline.vpk as zip file and copy all modules from sce_module to `ux0:app/PSPEMUCFW/sce_module`. **reboot afterwards**
