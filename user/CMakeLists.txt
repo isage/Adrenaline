@@ -11,6 +11,10 @@ endif()
 project(adrenaline_user)
 include("${VITASDK}/share/vita.cmake" REQUIRED)
 
+if(DEFINED DEBUG)
+	set_source_files_properties(avcdec.c utils.c PROPERTIES COMPILE_DEFINITIONS "DEBUG=${DEBUG}")
+endif()
+
 include(ExternalProject)
 find_package(Git REQUIRED)
 

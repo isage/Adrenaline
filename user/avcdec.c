@@ -188,7 +188,25 @@ static int g_csc_error_count;
 static int g_too_large_logged;
 
 /* What playing the stream cost, since the decoder was last reset */
+#ifdef DEBUG
 static StreamCost g_cost;
+#endif
+
+#ifdef DEBUG
+#define AVC_START_TIME(name) uint32_t name = Now()
+#define AVC_END_TIME(time, name) AddCallTime((time), (name))
+#define AVC_COST_INC(field) g_cost.field++
+#define AVC_COST_SET(field, value) g_cost.field = (value)
+#define AVC_SAVE_COST(units) SaveCost(units)
+#define AVC_RESET_COST() memset(&g_cost, 0, sizeof(g_cost))
+#else
+#define AVC_START_TIME(name) ((void)0)
+#define AVC_END_TIME(time, name) ((void)0)
+#define AVC_COST_INC(field) ((void)0)
+#define AVC_COST_SET(field, value) ((void)0)
+#define AVC_SAVE_COST(units) ((void)(units))
+#define AVC_RESET_COST() ((void)0)
+#endif
 
 // /*
 //  * Every call goes into the record of recent events, on entry and on return
@@ -200,6 +218,7 @@ static StreamCost g_cost;
 // Cost
 ////////////////////////////////////////////////////////////////////////////////
 
+#ifdef DEBUG
 static uint32_t Now(void) {
     return sceKernelGetProcessTimeLow();
 }
@@ -243,6 +262,7 @@ static void SaveCost(int units) {
 
     // PspemuTraceSave(line);
 }
+#endif
 
 ////////////////////////////////////////////////////////////////////////////////
 // Output pictures
@@ -449,7 +469,7 @@ FinishOutputPictures(SceAvcdecArrayPicture *array, void **saved, int res, const 
                 );
             }
 
-            g_cost.pictures++;
+            AVC_COST_INC(pictures);
             g_output_count++;
 
             LockPictures();
@@ -507,10 +527,10 @@ static void ResetDecoderState(void) {
     MakeCopy();
 
     if (g_au_count != 0) {
-        SaveCost(g_au_count);
+        AVC_SAVE_COST(g_au_count);
     }
 
-    memset(&g_cost, 0, sizeof(g_cost));
+    AVC_RESET_COST();
 
     AvcResetPairing(&g_stream);
 
@@ -886,10 +906,10 @@ static int sceAvcdecDecodePatched(
 
     debugPrintf("[AVC] > decode");
 
-    uint32_t since = Now();
+    AVC_START_TIME(since);
     int res = TAI_CONTINUE(int, g_hook_ref[HOOK_DECODE], ctrl, au, array);
 
-    AddCallTime(&g_cost.decode, since);
+    AVC_END_TIME(&g_cost.decode, since);
 
     debugPrintf("[AVC] < decode 0x%08X", res);
 
@@ -908,7 +928,7 @@ static int ConvertOutputPicture(CscPicture *dst, const CscPicture *src);
 static int DrainFieldStream(const SceAvcdecCtrl *ctrl, SceAvcdecArrayPicture *array) {
     void *saved[MAX_OUTPUT_PICTURES];
 
-    uint32_t since = Now();
+    AVC_START_TIME(since);
     int drained = 0, res;
 
     do {
@@ -931,7 +951,7 @@ static int DrainFieldStream(const SceAvcdecCtrl *ctrl, SceAvcdecArrayPicture *ar
         drained++;
     } while (drained < DRAIN_LIMIT);
 
-    AddCallTime(&g_cost.output, since);
+    AVC_END_TIME(&g_cost.output, since);
 
     if (drained == 0) {
         return res;
@@ -991,10 +1011,10 @@ static int sceAvcdecDecodeStopPatched(const SceAvcdecCtrl *ctrl, SceAvcdecArrayP
 
     debugPrintf("[AVC] > stop");
 
-    uint32_t since = Now();
+    AVC_START_TIME(since);
     int res = TAI_CONTINUE(int, g_hook_ref[HOOK_DECODE_STOP], ctrl, array);
 
-    AddCallTime(&g_cost.output, since);
+    AVC_END_TIME(&g_cost.output, since);
 
     debugPrintf("[AVC] < stop 0x%08X out %d", res, array != NULL ? (int)array->numOfOutput : -1);
 
@@ -1030,15 +1050,15 @@ sceAvcdecDecodeAuInternalPatched(const SceAvcdecCtrl *ctrl, const SceAvcdecAu *a
 
     int kind = ClassifyAccessUnit(au);
 
-    uint32_t since = Now();
+    AVC_START_TIME(since);
 
     LookForXmb();
 
     if (g_au_count == 0) {
-        g_cost.first_unit = since;
+        AVC_COST_SET(first_unit, since);
     }
 
-    g_cost.last_unit = since;
+    AVC_COST_SET(last_unit, since);
     g_au_count++;
 
     if (au != NULL) {
@@ -1075,7 +1095,7 @@ sceAvcdecDecodeAuInternalPatched(const SceAvcdecCtrl *ctrl, const SceAvcdecAu *a
         res = TAI_CONTINUE(int, g_hook_ref[HOOK_DECODE_AU], ctrl, au, status);
     }
 
-    AddCallTime(&g_cost.decode, since);
+    AVC_END_TIME(&g_cost.decode, since);
 
     debugPrintf("[AVC] < au 0x%08X", res);
 
@@ -1111,10 +1131,10 @@ static int sceAvcdecDecodeGetPictureInternalPatched(
 
     debugPrintf("[AVC] > picture");
 
-    uint32_t since = Now();
+    AVC_START_TIME(since);
     int res = TAI_CONTINUE(int, g_hook_ref[HOOK_GET_PICTURE], ctrl, array, opt);
 
-    AddCallTime(&g_cost.output, since);
+    AVC_END_TIME(&g_cost.output, since);
 
     debugPrintf("[AVC] < picture 0x%08X out %d", res, array != NULL ? (int)array->numOfOutput : -1);
 
@@ -1233,10 +1253,10 @@ static int ConvertFieldPicture(CscPicture *dst, const CscPicture *src) {
         }
     }
 
-    uint32_t since = Now();
+    AVC_START_TIME(since);
 
     WeaveFields();
-    AddCallTime(&g_cost.weave, since);
+    AVC_END_TIME(&g_cost.weave, since);
 
     return TAI_CONTINUE(int, g_hook_ref[HOOK_CSC], dst, src);
 }
@@ -1302,7 +1322,7 @@ static void MakeCopy(void) {
     }
 
     g_copy_pending = 0;
-    g_cost.made_late++;
+    AVC_COST_INC(made_late);
 
     int res = ConvertOutputPicture(&g_copy_dst, &g_copy_src);
 
@@ -1806,7 +1826,7 @@ static int ConvertStrip(CscPicture *dst, const CscPicture *src) {
 
         if (end <= g_run.reach) {
             g_run.followed = 1;
-            g_cost.spared++;
+            AVC_COST_INC(spared);
             return 0;
         }
 
@@ -1857,7 +1877,7 @@ static int sceAvcdecCscInternalPatched(CscPicture *dst, const CscPicture *src) {
         return TAI_CONTINUE(int, g_hook_ref[HOOK_CSC], dst, src);
     }
 
-    uint32_t since = Now();
+    AVC_START_TIME(since);
     int res;
 
     LockPictures();
@@ -1875,7 +1895,7 @@ static int sceAvcdecCscInternalPatched(CscPicture *dst, const CscPicture *src) {
             DescribeConverted(dst, src);
             DescribeConverted(&g_copy_dst, src);
 
-            g_cost.put_off++;
+            AVC_COST_INC(put_off);
             res = 0;
         } else {
             res = ConvertOutputPicture(dst, src);
@@ -1888,7 +1908,7 @@ static int sceAvcdecCscInternalPatched(CscPicture *dst, const CscPicture *src) {
 
     UnlockPictures();
 
-    AddCallTime(&g_cost.convert, since);
+    AVC_END_TIME(&g_cost.convert, since);
 
     debugPrintf(
         "[AVC] vita csc %X %ux%u pitch %u -> %X %ux%u pitch %u: 0x%08X",
