@@ -383,7 +383,7 @@ static void NoteFieldPicture(const SceAvcdecPicture *pic) {
         if (g_log_count < LOG_LIMIT) {
             g_log_count++;
             debugPrintf(
-                "[AVC] field picture not woven: mode %d, %dx%d pitch %d, second +0x%X", (int)mode,
+                "[AVC] field picture not woven: mode %d, %dx%d pitch %d, second +0x%X\n", (int)mode,
                 (int)width, (int)height, (int)pitch, (unsigned)(second - base)
             );
         }
@@ -483,7 +483,7 @@ FinishOutputPictures(SceAvcdecArrayPicture *array, void **saved, int res, const 
             if (g_log_count < LOG_LIMIT) {
                 g_log_count++;
                 debugPrintf(
-                    "[AVC] %s 0x%08X: %dx%d pitch %d ctType 0x%02X picStruct %d%s", call, res,
+                    "[AVC] %s 0x%08X: %dx%d pitch %d ctType 0x%02X picStruct %d%s\n", call, res,
                     (int)pic->frame.horizontalSize, (int)pic->frame.verticalSize,
                     (int)pic->frame.framePitch, pic->info.ctType, pic->info.picStruct[0],
                     pic->frame.pPicture[1] != NULL ? " (fields)" : ""
@@ -925,14 +925,14 @@ static int sceAvcdecDecodePatched(
     ClassifyAccessUnit(au);
     PrepareOutputPictures(array, saved);
 
-    debugPrintf("[AVC] > decode");
+    debugPrintf("[AVC] > decode\n");
 
     AVC_START_TIME(since);
     int res = TAI_CONTINUE(int, g_hook_ref[HOOK_DECODE], ctrl, au, array);
 
     AVC_END_TIME(&g_cost.decode, since);
 
-    debugPrintf("[AVC] < decode 0x%08X", res);
+    debugPrintf("[AVC] < decode 0x%08X\n", res);
 
     FinishOutputPictures(array, saved, res, "decode");
 
@@ -955,12 +955,12 @@ static int DrainFieldStream(const SceAvcdecCtrl *ctrl, SceAvcdecArrayPicture *ar
     do {
         PrepareOutputPictures(array, saved);
 
-        debugPrintf("[AVC] > stop");
+        debugPrintf("[AVC] > stop\n");
 
         res = TAI_CONTINUE(int, g_hook_ref[HOOK_DECODE_STOP], ctrl, array);
 
         debugPrintf(
-            "[AVC] < stop 0x%08X out %d", res, array != NULL ? (int)array->numOfOutput : -1
+            "[AVC] < stop 0x%08X out %d\n", res, array != NULL ? (int)array->numOfOutput : -1
         );
 
         FinishOutputPictures(array, saved, res, "stop");
@@ -985,9 +985,9 @@ static int DrainFieldStream(const SceAvcdecCtrl *ctrl, SceAvcdecArrayPicture *ar
 
         g_copy_pending = 0;
 
-        debugPrintf("[AVC] = last picture of %d drained, copied: 0x%08X", drained, copied);
+        debugPrintf("[AVC] = last picture of %d drained, copied: 0x%08X\n", drained, copied);
     } else {
-        debugPrintf("[AVC] = last picture of %d drained, nowhere to copy it", drained);
+        debugPrintf("[AVC] = last picture of %d drained, nowhere to copy it\n", drained);
     }
 
     UnlockPictures();
@@ -1014,7 +1014,7 @@ static int sceAvcdecDecodeStopPatched(const SceAvcdecCtrl *ctrl, SceAvcdecArrayP
             array->numOfOutput = 0;
         }
 
-        debugPrintf("[AVC] = stop skipped after %d access units", g_au_count);
+        debugPrintf("[AVC] = stop skipped after %d access units\n", g_au_count);
 
         return 0;
     }
@@ -1030,14 +1030,14 @@ static int sceAvcdecDecodeStopPatched(const SceAvcdecCtrl *ctrl, SceAvcdecArrayP
 
     PrepareOutputPictures(array, saved);
 
-    debugPrintf("[AVC] > stop");
+    debugPrintf("[AVC] > stop\n");
 
     AVC_START_TIME(since);
     int res = TAI_CONTINUE(int, g_hook_ref[HOOK_DECODE_STOP], ctrl, array);
 
     AVC_END_TIME(&g_cost.output, since);
 
-    debugPrintf("[AVC] < stop 0x%08X out %d", res, array != NULL ? (int)array->numOfOutput : -1);
+    debugPrintf("[AVC] < stop 0x%08X out %d\n", res, array != NULL ? (int)array->numOfOutput : -1);
 
     FinishOutputPictures(array, saved, res, "stop");
 
@@ -1048,11 +1048,11 @@ static int sceAvcdecDecodeStopPatched(const SceAvcdecCtrl *ctrl, SceAvcdecArrayP
 static int sceAvcdecDecodeFlushPatched(const SceAvcdecCtrl *ctrl) {
     ResetDecoderState();
 
-    debugPrintf("[AVC] > flush");
+    debugPrintf("[AVC] > flush\n");
 
     int res = TAI_CONTINUE(int, g_hook_ref[HOOK_DECODE_FLUSH], ctrl);
 
-    debugPrintf("[AVC] < flush 0x%08X", res);
+    debugPrintf("[AVC] < flush 0x%08X\n", res);
 
     return res;
 }
@@ -1064,7 +1064,7 @@ sceAvcdecDecodeAuInternalPatched(const SceAvcdecCtrl *ctrl, const SceAvcdecAu *a
         g_drain_skipped = 0;
 
         if (au != NULL && au->es.pBuf == g_last_buf && au->es.size == g_last_size) {
-            debugPrintf("[AVC] = au again, dropped");
+            debugPrintf("[AVC] = au again, dropped\n");
             return 0;
         }
     }
@@ -1088,7 +1088,7 @@ sceAvcdecDecodeAuInternalPatched(const SceAvcdecCtrl *ctrl, const SceAvcdecAu *a
     }
 
     debugPrintf(
-        "[AVC] > au size %d: %s, stream %dx%d", au != NULL ? (int)au->es.size : -1,
+        "[AVC] > au size %d: %s, stream %dx%d\n", au != NULL ? (int)au->es.size : -1,
         g_kind_name[kind], (int)g_stream.width, (int)g_stream.height
     );
 
@@ -1118,7 +1118,7 @@ sceAvcdecDecodeAuInternalPatched(const SceAvcdecCtrl *ctrl, const SceAvcdecAu *a
 
     AVC_END_TIME(&g_cost.decode, since);
 
-    debugPrintf("[AVC] < au 0x%08X", res);
+    debugPrintf("[AVC] < au 0x%08X\n", res);
 
     if (res < 0 && g_error_count < ERROR_LIMIT) {
         g_error_count++;
@@ -1150,14 +1150,14 @@ static int sceAvcdecDecodeGetPictureInternalPatched(
 
     PrepareOutputPictures(array, saved);
 
-    debugPrintf("[AVC] > picture");
+    debugPrintf("[AVC] > picture\n");
 
     AVC_START_TIME(since);
     int res = TAI_CONTINUE(int, g_hook_ref[HOOK_GET_PICTURE], ctrl, array, opt);
 
     AVC_END_TIME(&g_cost.output, since);
 
-    debugPrintf("[AVC] < picture 0x%08X out %d", res, array != NULL ? (int)array->numOfOutput : -1);
+    debugPrintf("[AVC] < picture 0x%08X out %d\n", res, array != NULL ? (int)array->numOfOutput : -1);
 
     FinishOutputPictures(array, saved, res, "picture");
 
@@ -1932,7 +1932,7 @@ static int sceAvcdecCscInternalPatched(CscPicture *dst, const CscPicture *src) {
     AVC_END_TIME(&g_cost.convert, since);
 
     debugPrintf(
-        "[AVC] vita csc %X %ux%u pitch %u -> %X %ux%u pitch %u: 0x%08X",
+        "[AVC] vita csc %X %ux%u pitch %u -> %X %ux%u pitch %u: 0x%08X\n",
         (unsigned)src->frame.pixelType, (unsigned)src->frame.frameWidth,
         (unsigned)src->frame.frameHeight, (unsigned)src->frame.framePitch,
         (unsigned)dst->frame.pixelType, (unsigned)dst->frame.frameWidth,
