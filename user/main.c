@@ -500,8 +500,20 @@ static int AdrenalinePowerTick(SceSize args, void *argp) {
 }
 
 static int InitAdrenaline() {
+    sceClibPrintf("ARM freq: %d\n", scePowerGetArmClockFrequency());
+    sceClibPrintf("GPU freq: %d\n", scePowerGetGpuClockFrequency());
+    sceClibPrintf("GPUXBAR freq: %d\n", scePowerGetGpuXbarClockFrequency());
+    sceClibPrintf("BUS freq: %d\n", scePowerGetBusClockFrequency());
+    sceClibPrintf("Venezia freq: %d\n", kuGetVeneziaClockFrequency());
     // Set GPU frequency to highest
     scePowerSetGpuClockFrequency(222);
+    scePowerSetGpuXbarClockFrequency(166);
+    kuSetVeneziaClockFrequency(333);
+    sceClibPrintf("ARM freq: %d\n", scePowerGetArmClockFrequency());
+    sceClibPrintf("GPU freq: %d\n", scePowerGetGpuClockFrequency());
+    sceClibPrintf("GPUXBAR freq: %d\n", scePowerGetGpuXbarClockFrequency());
+    sceClibPrintf("BUS freq: %d\n", scePowerGetBusClockFrequency());
+    sceClibPrintf("Venezia freq: %d\n", kuGetVeneziaClockFrequency());
 
     // Enable screenshot
     sceScreenShotEnable();
@@ -1667,5 +1679,6 @@ int module_stop(SceSize args, void *argp) {
     taiHookRelease(hooks[--n_hooks], sceCompatWriteSharedCtrlRef);
     taiHookRelease(hooks[--n_hooks], sceCompatSuspendResumeRef);
 
+    kuSetVeneziaClockFrequency(166);
     return SCE_KERNEL_STOP_SUCCESS;
 }

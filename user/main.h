@@ -158,6 +158,8 @@ extern uint32_t text_addr, text_size, data_addr, data_size;
 
 int sceKernelIsPSVitaTV(void);
 int kuCtrlPeekBufferPositive(int port, SceCtrlData *pad_data, int count);
+int kuSetVeneziaClockFrequency(int freq);
+int kuGetVeneziaClockFrequency(void);
 uint32_t adrStopBlanking(void);
 int adrSetPspemuDirectSharpScale(int enabled);
 
