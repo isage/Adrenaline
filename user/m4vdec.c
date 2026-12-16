@@ -61,13 +61,26 @@
  * what the PSP had copied last, the halves of each plane together again,
  * since the PSP keeps them apart.  What the scaler cannot take (a format or
  * a size it has no way with) is converted here instead.
+ *
+ * Multiple outputs: the decoder is given OUT_SLOTS picture slots, each with
+ * its own frame buffer, and every output it produces is stored into the
+ * picture ring.  For MPEG-4 Simple Profile at most one picture comes out
+ * per access unit, so in practice only the first slot is used; the extra
+ * slots exist for robustness (decoder buffering, or a unit that packs more
+ * than one VOP).  The PSP protocol carries only one picture description per
+ * Decode call, so the PSP is told of the last picture stored; any earlier
+ * outputs in the same call are decoded (keeping the decoder's state right)
+ * but not announced.  DecodeStop's outputs are likewise dropped, because
+ * its command has no detail buffer to describe them in.
  */
 
 #include <psp2/kernel/processmgr.h>
 #include <psp2/kernel/sysmem.h>
+#include <psp2/kernel/dmac.h>
 #include <psp2/videodec.h>
 
 #include <stddef.h>
+#include <stdint.h>
 #include <stdio.h>
 #include <string.h>
 
@@ -77,7 +90,8 @@
 #include "main.h"
 #include "utils.h"
 
-
+/* How many pictures the decoder can produce in one call */
+#define OUT_SLOTS 4
 
 static int g_library;
 static int g_decoder;
@@ -91,9 +105,9 @@ static uint32_t g_context;
 /* The decoder's own memory, when the kernel found none */
 static SceUID g_frame_block = -1;
 
-/* The frame the decoder writes */
-static SceUID g_out_block = -1;
-static uint8_t *g_out;
+/* The frames the decoder writes: one per output slot */
+static SceUID g_out_blocks[OUT_SLOTS] = {-1, -1, -1, -1};
+static uint8_t *g_out_slots[OUT_SLOTS];
 
 /*
  * The pictures the PSP is told of, one after the other, and the one it had
@@ -297,10 +311,23 @@ static int ReadLayerSize(Bits *bits, uint32_t *width, uint32_t *height) {
 
 /* Where the first start code like code is in es, or size when there is none. */
 static uint32_t FindStartCode(const uint8_t *es, uint32_t size, uint8_t code, uint8_t mask) {
-    for (uint32_t i = 0; i + 4 <= size; i++) {
-        if (es[i] == 0 && es[i + 1] == 0 && es[i + 2] == 1 && (es[i + 3] & mask) == code) {
-            return i;
+    uint32_t i = 0;
+
+    while (i + 4 <= size) {
+        /* Jump to the next zero byte: a start code begins with one */
+        const uint8_t *zero = memchr(es + i, 0, size - i - 3);
+
+        if (zero == NULL) {
+            break;
         }
+
+        uint32_t j = (uint32_t)(zero - es);
+
+        if (es[j + 1] == 0 && es[j + 2] == 1 && (es[j + 3] & mask) == code) {
+            return j;
+        }
+
+        i = j + 1;
     }
 
     return size;
@@ -328,11 +355,16 @@ static int KeepHeader(const uint8_t *es, uint32_t size) {
     uint32_t limit = (size < MAX_HEADER_SIZE) ? size : MAX_HEADER_SIZE,
              picture = FindStartCode(es, limit, START_CODE_PICTURE, 0xFF);
 
+    /* A header cut short is no header: take none rather than a wrong one */
+    if (picture == limit && size > MAX_HEADER_SIZE) {
+        return 0;
+    }
+
     if (FindStartCode(es, picture, START_CODE_LAYER, START_CODE_LAYER_MASK) == picture) {
         return 0;
     }
 
-    memcpy(g_header, es, picture);
+    FastCopy(g_header, es, picture);
     g_header_size = picture;
 
     return 1;
@@ -384,18 +416,32 @@ static void StorePlane(
     uint8_t *dst, uint32_t dst_pitch, uint32_t dst_rows, const uint8_t *src, uint32_t src_pitch,
     uint32_t width, uint32_t height
 ) {
-    for (uint32_t row = 0; row < dst_rows; row++) {
-        const uint8_t *from = src + ((row < height) ? row : height - 1) * src_pitch;
+    if (width == 0 || height == 0 || dst_rows == 0) {
+        return;
+    }
 
-        memcpy(dst, from, width);
-        memset(dst + width, from[width - 1], dst_pitch - width);
+    const uint8_t *last = src + (height - 1) * src_pitch;
+    uint32_t pad = dst_pitch - width;
+
+    for (uint32_t row = 0; row < dst_rows; row++) {
+        const uint8_t *from = (row < height) ? src + row * src_pitch : last;
+
+        FastCopy(dst, from, width);
+
+        if (pad != 0) {
+            FastFill(dst + width, from[width - 1], pad);
+        }
 
         dst += dst_pitch;
     }
 }
 
 /* Make the frame the decoder has written the picture the PSP is told of. */
-static void StorePicture(uint32_t width, uint32_t height) {
+static void StorePictureFrom(const uint8_t *src, uint32_t width, uint32_t height) {
+    if (width == 0 || height == 0) {
+        return;
+    }
+
     uint32_t out_rows = ALIGN(height, 8);
 
     /* A larger picture than the PSP plays was scaled down to fill the frame */
@@ -406,7 +452,7 @@ static void StorePicture(uint32_t width, uint32_t height) {
     }
 
     /* The decoder puts the chroma planes right after the rows of luma it wrote */
-    const uint8_t *luma = g_out, *cb = luma + OUT_PITCH * out_rows,
+    const uint8_t *luma = src, *cb = luma + OUT_PITCH * out_rows,
                   *cr = cb + OUT_PITCH * out_rows / 4;
 
     Layout layout = PictureLayout(width, height);
@@ -446,8 +492,8 @@ static void StoreBlackPicture(uint32_t width, uint32_t height) {
     Layout layout = PictureLayout(width, height);
     uint8_t *picture = CurrentPicture();
 
-    memset(picture, BLACK_LUMA, layout.cb);
-    memset(picture + layout.cb, BLACK_CHROMA, layout.cb / 2);
+    FastFill(picture, BLACK_LUMA, layout.cb);
+    FastFill(picture + layout.cb, BLACK_CHROMA, layout.cb / 2);
 
     g_width = width;
     g_height = height;
@@ -540,11 +586,15 @@ static void DeleteDecoder(void) {
     ReleaseLibraryMemory();
 
     FreeBlock(&g_frame_block);
-    FreeBlock(&g_out_block);
+
+    for (int i = 0; i < OUT_SLOTS; i++) {
+        FreeBlock(&g_out_blocks[i]);
+        g_out_slots[i] = NULL;
+    }
+
     FreeBlock(&g_picture_block);
     FreeBlock(&g_stream_block);
 
-    g_out = NULL;
     g_pictures = NULL;
     g_stream = NULL;
     g_scaler = 0;
@@ -696,7 +746,17 @@ static int CreateDecoder(void) {
         return (res < 0) ? res : -1;
     }
 
-    g_out = AllocUncached("AdrenalineM4vOutput", OUT_SIZE, &g_out_block);
+    /* One frame buffer per output slot */
+    int out_ok = 1;
+
+    for (int i = 0; i < OUT_SLOTS; i++) {
+        g_out_slots[i] = AllocUncached("AdrenalineM4vOutput", OUT_SIZE, &g_out_blocks[i]);
+
+        if (g_out_slots[i] == NULL) {
+            out_ok = 0;
+        }
+    }
+
     g_pictures = AllocUncached("AdrenalineM4vPictures", PICTURE_MEMORY, &g_picture_block);
     g_scaler = (g_pictures != NULL);
 
@@ -713,7 +773,7 @@ static int CreateDecoder(void) {
         ALIGN(MAX_HEADER_SIZE + MAX_ES_SIZE, PAGE_SIZE), &g_stream_block
     );
 
-    if (g_out == NULL || g_pictures == NULL || g_stream == NULL) {
+    if (!out_ok || g_pictures == NULL || g_stream == NULL) {
         return -1;
     }
 
@@ -752,7 +812,7 @@ static int CreateDecoder(void) {
 }
 
 /* The picture the decoder is to convert its output into. */
-static void SetUpOutput(M4vdecPicture *picture) {
+static void SetUpOutput(M4vdecPicture *picture, uint8_t *out) {
     memset(picture, 0, sizeof(*picture));
 
     picture->size = sizeof(*picture);
@@ -760,14 +820,28 @@ static void SetUpOutput(M4vdecPicture *picture) {
     picture->frame.framePitch = OUT_PITCH;
     picture->frame.frameWidth = MPEG4_MAX_WIDTH;
     picture->frame.frameHeight = MPEG4_MAX_HEIGHT;
-    picture->frame.pPicture[0] = g_out;
+    picture->frame.pPicture[0] = out;
 }
 
-/* Give the decoder an access unit.  Whether a picture came out, or an error. */
+/*
+ * Give the decoder an access unit, and store every picture it produces.
+ * Whether a picture came out, or an error.
+ *
+ * For MPEG-4 Simple Profile at most one picture comes out per unit, so the
+ * loop below stores at most one; the extra slots are there for the cases
+ * where the decoder does produce several (buffered frames, a unit that
+ * packs more than one VOP).
+ */
 static int DecodeUnit(const uint8_t *es, uint32_t size) {
-    M4vdecPicture picture;
-    M4vdecPicture *list[1] = {&picture};
-    M4vdecPictures pictures = {.count = 1, .pictures = list};
+    M4vdecPicture slots[OUT_SLOTS];
+    M4vdecPicture *list[OUT_SLOTS];
+
+    for (int i = 0; i < OUT_SLOTS; i++) {
+        list[i] = &slots[i];
+        SetUpOutput(&slots[i], g_out_slots[i]);
+    }
+
+    M4vdecPictures pictures = {.outputs = 0, .count = OUT_SLOTS, .pictures = list};
 
     SceAvcdecAu au;
 
@@ -778,19 +852,28 @@ static int DecodeUnit(const uint8_t *es, uint32_t size) {
     au.es.pBuf = (void *)es;
     au.es.size = size;
 
-    SetUpOutput(&picture);
-
     int res = sceM4vdecDecode(&g_ctrl, &au, &pictures);
 
-    if (pictures.outputs > 0) {
-        StorePicture(picture.frame.horizontalSize, picture.frame.verticalSize);
+    uint32_t n = pictures.outputs;
+
+    if (n > OUT_SLOTS) {
+        n = OUT_SLOTS;
     }
 
-    if (g_frames < LOG_FRAMES || (res < 0 && g_errors < LOG_ERRORS)) {
-        LOG("decode %u, 0x%X bytes: 0x%08X, %u pictures, %ux%u\n", (unsigned)g_frames,
-            (unsigned)size, res, (unsigned)pictures.outputs, (unsigned)picture.frame.horizontalSize,
-            (unsigned)picture.frame.verticalSize);
+    for (uint32_t i = 0; i < n; i++) {
+        M4vdecPicture *p = list[i];
+
+        StorePictureFrom(
+            p->frame.pPicture[0], p->frame.horizontalSize, p->frame.verticalSize
+        );
     }
+
+#ifdef DEBUG
+    if (Logged(g_frames) || (res < 0 && g_errors < LOG_ERRORS)) {
+        LOG("decode %u, 0x%X bytes: 0x%08X, %u pictures\n", (unsigned)g_frames,
+            (unsigned)size, res, (unsigned)pictures.outputs);
+    }
+#endif
 
     if (res < 0) {
         g_errors++;
@@ -816,12 +899,18 @@ static uint32_t Decode(uint32_t detail_addr) {
         return ME_FAILED;
     }
 
-    uint32_t size = detail[MPEG4_DETAIL_ES_SIZE];
-    const uint8_t *es = GuestMemory(detail[MPEG4_DETAIL_ES], KERMIT_INPUT_MODE, size);
+    uint32_t size = detail[MPEG4_DETAIL_ES_SIZE], es_addr = detail[MPEG4_DETAIL_ES];
 
-    if (es == NULL || size > MAX_ES_SIZE) {
-        LOG("decode: stream of 0x%X bytes at 0x%08X\n", (unsigned)size,
-            (unsigned)detail[MPEG4_DETAIL_ES]);
+    /* Check the size before asking for a view of it */
+    if (size == 0 || size > MAX_ES_SIZE) {
+        LOG("decode: stream of 0x%X bytes at 0x%08X\n", (unsigned)size, (unsigned)es_addr);
+        return ME_FAILED;
+    }
+
+    const uint8_t *es = GuestMemory(es_addr, KERMIT_INPUT_MODE, size);
+
+    if (es == NULL) {
+        LOG("decode: stream of 0x%X bytes at 0x%08X\n", (unsigned)size, (unsigned)es_addr);
         return ME_FAILED;
     }
 
@@ -829,8 +918,8 @@ static uint32_t Decode(uint32_t detail_addr) {
 
     /* A unit without the header, for a decoder that may not have it any more */
     if (!KeepHeader(es, size) && g_header_due && g_header_size != 0) {
-        memcpy(g_stream, g_header, g_header_size);
-        memcpy(g_stream + g_header_size, es, size);
+        FastCopy(g_stream, g_header, g_header_size);
+        FastCopy(g_stream + g_header_size, es, size);
 
         es = g_stream;
         size += g_header_size;
@@ -869,6 +958,10 @@ static uint32_t Decode(uint32_t detail_addr) {
 /*
  * Stop: the stream ends here, or goes on from somewhere else.  The player
  * also stops a decoder it has only just made, which has nothing to end.
+ *
+ * Any picture the decoder flushes here is dropped: the ME_MPEG4_STOP
+ * request has no detail buffer to describe it in, and storing it would only
+ * leave a stale picture to be announced after the next seek.
  */
 static uint32_t Stop(void) {
     if (!g_decoder) {
@@ -876,15 +969,20 @@ static uint32_t Stop(void) {
     }
 
     if (g_started) {
-        M4vdecPicture picture;
-        M4vdecPicture *list[1] = {&picture};
-        M4vdecPictures pictures = {.count = 1, .pictures = list};
+        M4vdecPicture slots[OUT_SLOTS];
+        M4vdecPicture *list[OUT_SLOTS];
 
-        SetUpOutput(&picture);
+        for (int i = 0; i < OUT_SLOTS; i++) {
+            list[i] = &slots[i];
+            SetUpOutput(&slots[i], g_out_slots[i]);
+        }
+
+        M4vdecPictures pictures = {.outputs = 0, .count = OUT_SLOTS, .pictures = list};
 
         int res = sceM4vdecDecodeStop(&g_ctrl, &pictures);
 
-        LOG("stop after %u frames: 0x%08X\n", (unsigned)g_frames, res);
+        LOG("stop after %u frames: 0x%08X, %u flushed\n", (unsigned)g_frames, res,
+            (unsigned)pictures.outputs);
         LogTimings();
     }
 
@@ -921,10 +1019,10 @@ static int CopyPlane(uint32_t dst_addr, uint32_t src_addr, uint32_t size, uint8_
         return 0;
     }
 
-    memcpy(dst, src, size);
+    FastCopy(dst, src, size);
 
     if (kept != NULL) {
-        memcpy(kept, src, size);
+        FastCopy(kept, src, size);
     }
 
     return 1;
@@ -1198,11 +1296,18 @@ static int ConvertHere(const Conversion *conversion) {
             return 0;
         }
 
+        const uint8_t *chroma_cb = cb, *chroma_cr = cr;
+
         for (uint32_t row = 0; row < conversion->rows; row++) {
-            ConvertRow(
-                dst + row * conversion->dst_pitch, convert->pixel_format, luma + row * width,
-                cb + (row / 2) * (width / 2), cr + (row / 2) * (width / 2), width
+            converter(
+                dst + row * conversion->dst_pitch, luma + row * width, chroma_cb, chroma_cr, width
             );
+
+            /* The chroma planes have a row for every two rows of luma */
+            if ((row & 1) != 0) {
+                chroma_cb += half_width;
+                chroma_cr += half_width;
+            }
         }
 
         Written(dst, conversion->dst_size);

@@ -88,4 +88,28 @@ void *adr_malloc(size_t size);
 void *adr_realloc(void *ptr, size_t size);
 void adr_free(void *ptr);
 
+static inline void FastCopy(void *dst, const void *src, uint32_t size) {
+    if (size == 0) {
+        return;
+    }
+
+    if ((((uintptr_t)dst | (uintptr_t)src) & 15) == 0 && (size & 15) == 0) {
+        sceDmacMemcpy(dst, src, size);
+    } else {
+        memcpy(dst, src, size);
+    }
+}
+
+static inline void FastFill(void *dst, int value, uint32_t size) {
+    if (size == 0) {
+        return;
+    }
+
+    if (((uintptr_t)dst & 15) == 0 && (size & 15) == 0) {
+        sceDmacMemset(dst, value, size);
+    } else {
+        memset(dst, value, size);
+    }
+}
+
 #endif

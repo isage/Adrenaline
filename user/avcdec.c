@@ -334,32 +334,12 @@ static uint32_t FieldMode(const SceAvcdecInfo *info) {
     return mode;
 }
 
-static int g_weave_dma = -1;
-
-static int DmaCopy(void *dst, const void *src, uint32_t size) {
-    if (g_weave_dma == 0) {
-        memcpy(dst, src, size);
-        return 0;
-    }
-
-    int res = sceDmacMemcpy(dst, src, size);
-
-    if (res < 0) {
-        g_weave_dma = 0;
-        memcpy(dst, src, size);
-        return res;
-    }
-
-    g_weave_dma = 1;
-    return res;
-}
-
 static void CopyRows(
     uint8_t *dst, uint32_t dst_pitch, const uint8_t *src, uint32_t src_pitch, uint32_t width,
     uint32_t rows
 ) {
     for (uint32_t y = 0; y < rows; y++) {
-        DmaCopy(dst + y * dst_pitch, src + y * src_pitch, width);
+        FastCopy(dst + y * dst_pitch, src + y * src_pitch, width);
     }
 }
 
@@ -427,7 +407,7 @@ static void WeaveFields(void) {
     }
 
     /* One sequential read of the picture, then rows back from cached memory */
-    DmaCopy(g_weave_buf, base, 2 * half);
+    FastCopy(g_weave_buf, base, 2 * half);
 
     const uint8_t *top = g_weave_buf + (g_fields.top_first ? 0 : half),
                   *bottom = g_weave_buf + (g_fields.top_first ? half : 0);
@@ -604,7 +584,7 @@ static int HoldFirstField(const SceAvcdecAu *au) {
         }
     }
 
-    memcpy(g_pair_buf, au->es.pBuf, au->es.size);
+    FastCopy(g_pair_buf, au->es.pBuf, au->es.size);
 
     g_pair_au = *au;
     g_pair_size = au->es.size;
@@ -622,7 +602,7 @@ static int SubmitFieldPair(const SceAvcdecCtrl *ctrl, const SceAvcdecAu *second,
     g_pair_size = 0;
 
     if (pair.es.size + second->es.size <= PAIR_BUF_SIZE) {
-        memcpy(g_pair_buf + pair.es.size, second->es.pBuf, second->es.size);
+        FastCopy(g_pair_buf + pair.es.size, second->es.pBuf, second->es.size);
         pair.es.size += second->es.size;
 
         return TAI_CONTINUE(int, g_hook_ref[HOOK_DECODE_AU], ctrl, &pair, status);
@@ -910,7 +890,7 @@ static int sceAvcdecCreateDecoderPatched(
     }
 
     ResetDecoderState();
-    memset(&g_stream, 0, sizeof(g_stream));
+    sceDmacMemset(&g_stream, 0, sizeof(g_stream));
 
     return res;
 }
