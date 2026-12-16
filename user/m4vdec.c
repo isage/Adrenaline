@@ -1032,23 +1032,24 @@ CONVERT_ROW(ConvertRow565, uint16_t, Pack565)
 CONVERT_ROW(ConvertRow5551, uint16_t, Pack5551)
 CONVERT_ROW(ConvertRow4444, uint16_t, Pack4444)
 
-static void ConvertRow(
-    void *dst, uint32_t format, const uint8_t *luma, const uint8_t *cb, const uint8_t *cr,
-    uint32_t width
-) {
+/* The row converter for a pixel format: chosen once for a whole picture */
+typedef void (*RowConverter)(
+    void *dst, const uint8_t *luma, const uint8_t *cb, const uint8_t *cr, uint32_t width
+);
+
+static RowConverter SelectConverter(uint32_t format) {
     switch (format) {
         case MPEG4_PIXEL_565:
-            ConvertRow565(dst, luma, cb, cr, width);
-            break;
+            return ConvertRow565;
+
         case MPEG4_PIXEL_5551:
-            ConvertRow5551(dst, luma, cb, cr, width);
-            break;
+            return ConvertRow5551;
+
         case MPEG4_PIXEL_4444:
-            ConvertRow4444(dst, luma, cb, cr, width);
-            break;
+            return ConvertRow4444;
+
         default:
-            ConvertRow8888(dst, luma, cb, cr, width);
-            break;
+            return ConvertRow8888;
     }
 }
 
@@ -1177,7 +1178,10 @@ static int ConvertWithScaler(const Conversion *conversion) {
 static int ConvertHere(const Conversion *conversion) {
     const Mpeg4Convert *convert = conversion->convert;
 
-    uint32_t width = conversion->width;
+    uint32_t width = conversion->width, half_width = width / 2;
+
+    /* The pixel format does not change from row to row: choose its converter once */
+    RowConverter converter = SelectConverter(convert->pixel_format);
 
     for (int half = 0; half < MPEG4_HALVES; half++) {
         const Mpeg4Planes *src = &convert->src[half];
