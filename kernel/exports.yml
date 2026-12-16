@@ -11,6 +11,8 @@ AdrenalineKernel:
       syscall: true
       functions:
         - kuCtrlPeekBufferPositive
+        - kuSetVeneziaClockFrequency
+        - kuGetVeneziaClockFrequency
         - adrStartBlanking
         - adrStopBlanking
         - adrSetPspemuDirectSharpScale

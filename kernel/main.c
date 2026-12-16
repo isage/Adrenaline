@@ -23,6 +23,7 @@
 #include <psp2kern/kernel/sysmem.h>
 #include <psp2kern/kernel/sysroot.h>
 #include <psp2kern/lowio/iftu.h>
+#include <psp2kern/power.h>
 
 #include <string.h>
 
@@ -184,6 +185,26 @@ static int ksceIftuSetInputFrameBufferPatched(
     }
 
     return TAI_CONTINUE(int, ksceIftuSetInputFrameBufferRef, plane, state, bilinear, sync_mode);
+}
+
+int kuSetVeneziaClockFrequency(int freq) {
+    uint32_t state;
+    ENTER_SYSCALL(state);
+
+    int res = kscePowerSetVeneziaClockFrequency(freq);
+
+    EXIT_SYSCALL(state);
+    return res;
+}
+
+int kuGetVeneziaClockFrequency(void) {
+    uint32_t state;
+    ENTER_SYSCALL(state);
+
+    int res = kscePowerGetVeneziaClockFrequency();
+
+    EXIT_SYSCALL(state);
+    return res;
 }
 
 int kuCtrlPeekBufferPositive(int port, SceCtrlData *pad_data, int count) {

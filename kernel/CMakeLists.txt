@@ -33,6 +33,7 @@ target_link_libraries(adrenaline_kernel
   SceSysrootForDriver_stub
   SceThreadmgrForDriver_stub
   SceDebugForDriver_stub
+  ScePowerForDriver_stub
 )
 
 vita_create_self(adrenaline_kernel.skprx adrenaline_kernel CONFIG exports.yml UNSAFE)
