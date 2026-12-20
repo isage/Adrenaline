@@ -421,6 +421,7 @@ void sctrlHENPatchSyscall(void *addr, void *newaddr) {
 
 void SetUmdFile(const char *file) __attribute__((alias("sctrlSESetUmdFile")));
 void sctrlSESetUmdFile(const char *file) {
+    int k1 = pspSdkSetK1(0);
     strncpy(g_rebootex_config.umdfilename, file, 255);
 
     // If booted on a ISO mode, make sctrlSESetUmdFile also
@@ -453,6 +454,7 @@ void sctrlSESetUmdFile(const char *file) {
             _isoSetUmdFile(file);
         }
     }
+    pspSdkSetK1(k1);
 }
 
 void sctrlSESetUmdFileEx(const char *file, char *output) {
@@ -460,11 +462,14 @@ void sctrlSESetUmdFileEx(const char *file, char *output) {
         return;
     }
 
+    int k1 = pspSdkSetK1(0);
+
     if (output != NULL) {
         strcpy(output, g_rebootex_config.umdfilename);
     }
 
     sctrlSESetUmdFile(file);
+    pspSdkSetK1(k1);
 }
 
 char *GetUmdFile(void) __attribute__((alias("sctrlSEGetUmdFile")));

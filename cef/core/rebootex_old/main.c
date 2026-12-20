@@ -171,7 +171,7 @@ int sceKernelBootLoadFilePatched(BootFile *file, void *a1, void *a2, void *a3, v
         char *name = NULL;
 
         switch (g_rebootex_config->bootfileindex) {
-            case BOOT_MODE_UMD:
+            case BOOT_MODE_NORMAL:
                 name = "/kd/pspbtjnf.bin";
                 break;
 
