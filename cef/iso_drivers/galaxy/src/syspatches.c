@@ -23,6 +23,7 @@
 #include <pspsysmem_kernel.h>
 #include <pspthreadman_kernel.h>
 #include <pspumd.h>
+#include <pspiofilemgr.h>
 
 #include <cfwmacros.h>
 #include <systemctrl.h>
@@ -144,32 +145,52 @@ int isoReopenUmdFile(void) {
     return res;
 }
 
-int isoSwapUmdFile(const char *new_file_path, char *previous, int previous_size) {
+int isoSwapUmdFile(const char *new_file_path, char *previous, SceSize previous_size) {
     char old_path[MAX_ISO_PATH_SIZE] = {0};
     memcpy(old_path, g_iso_fn, MAX_ISO_PATH_SIZE);
+
+    int was_active = (sceUmdGetDriveStatus() & PSP_UMD_READY) != 0;
+
+    // 1) Eject. sceUmdDeactivate is what fires the UMD callback the XMB listens
+    // to, so the Game column knows the disc is gone.
+    if (was_active) {
+        sceUmdDeactivate(1, "disc0:");
+    }
     sceUmdSetDriveStatus(PSP_UMD_NOT_PRESENT | PSP_UMD_CHANGED);
-    sceKernelDelayThread(100000);
+    sceKernelDelayThread(150000);
 
+    // 2) Tear down the old ISO state. Close the FD and drop the mounts so no
+    // stale ISOFileSystem/ISOBlockSystem survives.
+    iso_close();            // or your driver's equivalent close
+    sceKernelDelayThread(50000);
+
+    // 3) Point the driver at the new file and open it.
     isoSetUmdFile(new_file_path);
-
-    int res = open_iso();
+    int res = iso_open();
     sceKernelDelayThread(20000);
 
     if (res < 0) {
         // reset and reopen previous filepath
         isoSetUmdFile(old_path);
-        open_iso();
+        iso_open();
         sceIoLseek32(g_iso_fd, 0, PSP_SEEK_SET);
+
+        if (was_active) {
+            sceUmdActivate(1, "disc0:");
+        }
         sceKernelDelayThread(20000);
         sceUmdSetDriveStatus(PSP_UMD_PRESENT | PSP_UMD_INITED | PSP_UMD_READY);
         logmsg("[ERROR]: %s: Failed to swap UMD file: %s: 0x%08X\n", __func__, new_file_path, res);
 
         return res;
     }
-    logmsg("[INFO]: %s: UMD file swapped from `%s` to `%s`\n", __func__, old_path, new_file_path);
 
     sceIoLseek32(g_iso_fd, 0, PSP_SEEK_SET);
-    sceUmdSetDriveStatus(PSP_UMD_PRESENT | PSP_UMD_INITED | PSP_UMD_CHANGED);
+
+    res = sceUmdActivate(1, "disc0:");
+    if (res < 0) {
+        logmsg("[ERROR]: %s: sceUmdActivate failed: 0x%08X\n", __func__, res);
+    }
 
     sceKernelDelayThread(20000);
     sceUmdSetDriveStatus(PSP_UMD_PRESENT | PSP_UMD_INITED | PSP_UMD_READY | PSP_UMD_CHANGED);
@@ -179,6 +200,7 @@ int isoSwapUmdFile(const char *new_file_path, char *previous, int previous_size)
         memcpy(previous, old_path, MAX_ISO_PATH_SIZE);
     }
 
+    logmsg("[INFO]: %s: UMD file swapped from `%s` to `%s`\n", __func__, old_path, new_file_path);
     return 0;
 }
 

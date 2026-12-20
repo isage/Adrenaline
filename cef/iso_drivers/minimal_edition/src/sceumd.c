@@ -233,6 +233,7 @@ void sceUmdSetDriveStatus(int stat) {
     }
 
     sceKernelCpuResumeIntr(intr);
+    pspUmdCallback(g_umd_status);
 }
 
 int sceUmdGetDriveStatus(void) {

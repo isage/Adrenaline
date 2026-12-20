@@ -64,6 +64,7 @@ SceUID sceKernelCreateThreadPatched(
 );
 int sceIoClosePatched(int fd);
 int sceKernelStartThreadPatched(SceUID thid, SceSize arglen, void *argp);
+int sceUmdGetDriveStatus();
 
 void PatchNp9660Driver();
 void PatchThreadManager(void);

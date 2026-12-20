@@ -209,6 +209,7 @@ void sceUmdSetDriveStatus(int status) {
     }
 
     sceKernelCpuResumeIntr(intr);
+    UmdNotifyCallback(g_drivestat);
 }
 
 static int WaitDriveStat(int stat, SceUInt timer, int cb) {
