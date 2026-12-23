@@ -28,6 +28,8 @@
 #include <systemctrl.h>
 #include <vshctrl.h>
 
+#include <adrenaline_log.h>
+
 #include "isofs_driver/isofs_driver.h"
 
 #include "externs.h"
@@ -216,4 +218,51 @@ void vctrlVSHSetRecovery() {
 
 void vctrlVSHSetSpeed(int cpu, int bus) {
     sctrlHENSetSpeed(cpu, bus);
+}
+
+static const char *g_iso_modules[] = {
+    "EPI-InfernoDriver", "EPI-March33Driver", "EPI-MEisoDriver", "EPI-GalaxyController"
+};
+static int (*_isoSwapUmdFile)(const char *new_file_path, char *previous, SceSize previous_size) =
+    NULL;
+static int findSwapIsoFunction() {
+
+    for (int i = 0; i < 4; i++) {
+        _isoSwapUmdFile =
+            (void *)sctrlHENFindFunction(g_iso_modules[i], "isoCtrl_driver", 0xBBF7527A);
+
+        if (_isoSwapUmdFile != NULL) {
+            return 1;
+        }
+    }
+
+    return 0;
+}
+
+// Mount an ISO on XMB (reboots the system with ISO driver instead of UMD)
+int vctrlMountIso(const char *path) {
+    u32 k1 = pspSdkSetK1(0);
+    int type = vshDetectDiscType(path);
+    if (type < 0) {
+        pspSdkSetK1(k1);
+        return -1;
+    }
+
+    // TODO: DONT REMOVE: WIP
+    if (_isoSwapUmdFile == NULL) {
+        int res = findSwapIsoFunction();
+    }
+
+    if (_isoSwapUmdFile != NULL) {
+        _isoSwapUmdFile(path, NULL, 0);
+        pspSdkSetK1(k1);
+        return 1;
+    } else {
+        sctrlSESetUmdFile(path);
+        sctrlSESetDiscType(type);
+        sctrlSESetBootConfFileIndex(BOOT_MODE_VSHUMD);
+        sctrlKernelExitVSH(NULL);
+        pspSdkSetK1(k1);
+        return 0;
+    }
 }

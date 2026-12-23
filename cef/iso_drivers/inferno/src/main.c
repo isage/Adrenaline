@@ -82,7 +82,7 @@ int init_inferno(void) {
 
 int module_start(SceSize args, void *argp) {
     logInit("ms0:/log_inferno.txt");
-    logmsg("Inferno driver started...\n")
+    logmsg("Inferno driver started...\n");
 
         int ret = setup_umd_device();
 

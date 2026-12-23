@@ -17,6 +17,13 @@ extern TimeMachineOptions g_tm_paths[N_TM_OPTION];
 extern u8 g_tm_installs[N_TM_OPTION];
 extern u8 g_num_tm_installs;
 
+typedef struct {
+    u16 *buf;   // +0  UTF-16 text (or a shared static "empty" string)
+    int len;   // +4  length in characters, not counting the terminator
+} PafWString;
+
+typedef void (*SetTextFn)(u32 *item, PafWString *s, u32 arg);
+
 // Extract specific string segments from "__DATE__" ("Mmm dd yyyy")
 #define YEAR_STR (__DATE__ + 7)
 #define DAY_CHAR1 ((__DATE__[4] == ' ') ? '0' : (__DATE__[4]))

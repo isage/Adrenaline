@@ -69,10 +69,10 @@ static void launch_umdvideo_mount(const char *path) {
     // if (_isoSwapUmdFile != NULL) {
     //     _isoSwapUmdFile(path, NULL, 0);
     // } else {
-    sctrlSESetUmdFile(path);
-    sctrlSESetDiscType(type);
-    sctrlSESetBootConfFileIndex(BOOT_MODE_VSHUMD);
-    sctrlKernelExitVSH(NULL);
+    // sctrlSESetUmdFile(path);
+    // sctrlSESetDiscType(type);
+    // sctrlSESetBootConfFileIndex(BOOT_MODE_VSHUMD);
+    // sctrlKernelExitVSH(NULL);
     // }
 }
 

@@ -1,5 +1,6 @@
 #include <pspiofilemgr.h>
 #include <pspkerneltypes.h>
+#include <psperror.h>
 
 #include <adrenaline_log.h>
 #include <cfwmacros.h>

@@ -208,6 +208,7 @@ typedef struct {
 #define paf_free sce_paf_private_free
 #define paf_strstr sce_paf_private_strstr
 #define paf_memalign sce_paf_private_memalign
+#define paf_strncat sce_paf_private_strncat
 
 int sce_paf_private_wcslen(wchar_t *);
 int sce_paf_private_sprintf(char *, const char *, ...);
@@ -229,6 +230,7 @@ void *sce_paf_private_malloc(int);
 void *sce_paf_private_memalign(int, int);
 void sce_paf_private_free(void *);
 char *sce_paf_private_strstr(const char *, const char *);
+char *sce_paf_private_strncat(char *, const char *, SceSize);
 
 wchar_t *scePafGetText(void *, char *);
 int PAF_Resource_GetPageNodeByID(void *, char *, SceRcoEntry **);
@@ -251,6 +253,7 @@ void PatchAuthPlugin(u32 text_addr, u32 text_size);
 void PatchSysconfPlugin(u32 text_addr, u32 text_size);
 void PatchGamePlugin(SceModule *mod);
 void PatchSavedataPlugin(SceModule *mod);
+void PatchVideoPlugin(SceModule *mod);
 void PatchIo(SceModule *mod);
 void patchVshClock(u32 addr);
 

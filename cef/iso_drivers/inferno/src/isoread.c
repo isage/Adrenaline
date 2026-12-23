@@ -116,12 +116,12 @@ int isoSwapUmdFile(const char *new_file_path, char *previous, SceSize previous_s
         sceUmdDeactivate(1, "disc0:");
     }
     sceUmdSetDriveStatus(PSP_UMD_NOT_PRESENT | PSP_UMD_CHANGED);
-    sceKernelDelayThread(150000);
+    sceKernelDelayThread(300000);
 
     // 2) Tear down the old ISO state. Close the FD and drop the mounts so no
     // stale ISOFileSystem/ISOBlockSystem survives.
-    iso_close();            // or your driver's equivalent close
-    sceKernelDelayThread(50000);
+    iso_close();
+    sceKernelDelayThread(100000);
 
     // 3) Point the driver at the new file and open it.
     isoSetUmdFile(new_file_path);
@@ -139,20 +139,24 @@ int isoSwapUmdFile(const char *new_file_path, char *previous, SceSize previous_s
         }
         sceKernelDelayThread(20000);
         sceUmdSetDriveStatus(PSP_UMD_PRESENT | PSP_UMD_INITED | PSP_UMD_READY);
+        sceKernelDelayThread(20000);
         logmsg("[ERROR]: %s: Failed to swap UMD file: %s: 0x%08X\n", __func__, new_file_path, res);
 
         return res;
     }
 
     sceIoLseek32(g_iso_fd, 0, PSP_SEEK_SET);
+    sceUmdSetDriveStatus(PSP_UMD_PRESENT | PSP_UMD_INITING | PSP_UMD_CHANGED);
+    sceKernelDelayThread(200000);
 
     res = sceUmdActivate(1, "disc0:");
     if (res < 0) {
         logmsg("[ERROR]: %s: sceUmdActivate failed: 0x%08X\n", __func__, res);
     }
 
-    sceKernelDelayThread(20000);
+    sceKernelDelayThread(150000);
     sceUmdSetDriveStatus(PSP_UMD_PRESENT | PSP_UMD_INITED | PSP_UMD_READY | PSP_UMD_CHANGED);
+    sceKernelDelayThread(50000);
 
     // Copy if possible
     if (previous != NULL && previous_size >= MAX_ISO_PATH_SIZE) {
