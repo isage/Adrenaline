@@ -46,6 +46,22 @@ int sceUmdManIsDvdDrive() {
 #define GET_GP(gp) asm volatile("move %0, $gp\n" : "=r"(gp))
 #define SET_GP(gp) asm volatile("move $gp, %0\n" ::"r"(gp))
 
+int HasInsertEjectCallback(void) {
+    return g_iecallback != NULL;
+}
+
+void NotifyInsertEjectCallback(int u) {
+    if (g_iecallback) {
+        int (*func)(int, void *, int) = (void *)g_iecallback;
+        int old_gp;
+
+        GET_GP(old_gp);
+        SET_GP(g_gp_iecallback);
+        func(g_id_iecallback, g_arg_iecallback, u);
+        SET_GP(old_gp);
+    }
+}
+
 // 500 = sceUmdMan_driver_63B69CE1
 int sceUmdManRegisterInsertEjectUMDCallBack(int id, void *callback, void *arg) {
     if (g_id_iecallback) {
@@ -68,14 +84,7 @@ int sceUmdManRegisterInsertEjectUMDCallBack(int id, void *callback, void *arg) {
 
     sctrlFlushCache();
 
-    if (g_iecallback) {
-        int (*func)(int, void *, int) = (void *)g_iecallback;
-
-        //$gp = g_gp_iecallback;
-        SET_GP(g_gp_iecallback);
-
-        func(g_id_iecallback, g_arg_iecallback, 1);
-    }
+    NotifyInsertEjectCallback(1);
 
     return 0;
 }
