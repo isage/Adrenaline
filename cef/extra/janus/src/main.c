@@ -272,7 +272,7 @@ static int ends_with_icase(const char *s, const char *suffix) {
 static int is_iso_file(const char *name) {
     return ends_with_icase(name, ".iso") || ends_with_icase(name, ".cso")
            || ends_with_icase(name, ".jso") || ends_with_icase(name, ".zso")
-           || ends_with_icase(name, ".dax");
+           || ends_with_icase(name, ".dax") || ends_with_icase(name, ".chd");
 }
 
 static void copy_string(char *dst, const char *src, int size) {

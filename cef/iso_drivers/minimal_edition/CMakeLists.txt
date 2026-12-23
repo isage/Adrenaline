@@ -1,3 +1,11 @@
+set(ME_CHD_STUBS)
+set(ME_CHD_DEFS)
+
+if(ENABLE_CHD)
+  list(APPEND ME_CHD_STUBS libchd_stub)
+  list(APPEND ME_CHD_DEFS ADRENALINE_CHD)
+endif()
+
 add_cef_prx(minimal_edition
   SRC_FILES
     src/main.c
@@ -21,6 +29,11 @@ add_cef_prx(minimal_edition
     pspthreadman_kernel
     pspsystemctrl_kernel
     pspstdio_kernel
+    ${ME_CHD_STUBS}
 )
+
+if(ENABLE_CHD)
+  target_compile_definitions(minimal_edition PRIVATE ${ME_CHD_DEFS})
+endif()
 
 copy_prx_flash0(minimal_edition MEisoDriver)

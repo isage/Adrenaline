@@ -9,20 +9,36 @@
 #include "../bits/iso_common.h"
 #include "isofs_driver/umd9660_driver.h"
 
+void VshCtrlCloseUmdHandle(void) {
+    iso_close();
+}
+
 void VshCtrlSetUmdFile(const char *file) {
+#ifdef ADRENALINE_CHD
+    /* virtualpbp_read calls VshCtrlSetUmdFile repeatedly for chunks of the same
+     * image; keep the open CHD handle alive unless the target path actually changed. */
+    if (iso_is_chd_open() && file && strcmp(g_iso_fn, file) == 0) {
+        sctrlSESetUmdFile(file);
+        return;
+    }
+#endif
     sctrlSESetUmdFile(file);
     iso_close();
-    strncpy(g_iso_fn, file, sizeof(g_iso_fn) - 1);
+    if (file) {
+        strncpy(g_iso_fn, file, sizeof(g_iso_fn) - 1);
+    }
 }
 
 int Umd9660ReadSectors(int lba, int nsectors, void *buf) {
     if (g_iso_opened == 0) {
         for (int i = 0; i < 0x10; i++) {
-            if (sceIoLseek32(g_iso_fd, 0, PSP_SEEK_CUR) >= 0) {
+            if (iso_is_alive()) {
                 break;
             }
 
-            iso_open();
+            if (iso_open() == 0) {
+                break;
+            }
         }
 
         if (g_iso_opened == 0) {

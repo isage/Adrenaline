@@ -35,6 +35,7 @@
 #include <systemctrl_epi.h>
 
 #include "externs.h"
+#include "isofs_driver/umd9660_driver.h"
 #include "patch_io.h"
 #include "virtualpbpmgr.h"
 
@@ -296,36 +297,39 @@ int LoadExecVSHCommonPatched(
     logmsg3("[DEBUG]: %s: received apitype=0x%03X file=%s\n", __func__, apitype, file);
     int k1 = pspSdkSetK1(0);
 
-    VshCtrlSetUmdFile("");
-
     int is_ef_path = strcmp(GetPathDrive(file), "ef0:") == 0;
 
     int index = GetIsoIndex(file);
     if (index >= 0) {
         int has_pboot = 0;
         CheckControllerInput();
-        logmsg4("[DEBUG]: %s: ISO filename `%s`\n", __func__, virtualpbp_getfilename(index));
-        logmsg4(
-            "[DEBUG]: %s: ISO filename fixed `%s`\n", __func__,
-            fix_path_on_ef(virtualpbp_getfilename(index))
-        );
-        VshCtrlSetUmdFile(fix_path_on_ef(virtualpbp_getfilename(index)));
+        const char *umdfile = virtualpbp_getfilename(index);
+        const char *fixed_umdfile = fix_path_on_ef(umdfile);
+        logmsg4("[DEBUG]: %s: ISO filename `%s`\n", __func__, umdfile);
+        logmsg4("[DEBUG]: %s: ISO filename fixed `%s`\n", __func__, fixed_umdfile);
 
-        // Set UMD type on ISO
-        sctrlSESetDiscType(PSP_UMD_TYPE_GAME);
-
+        // Read isotype before acquiring virtualpbp_lock() (non-recursive g_vpsema)
         u32 opn_type = virtualpbp_get_isotype(index);
         SceGameInfo *info = sceKernelGetGameInfo();
         if (opn_type) {
             info->opnssmp_ver = opn_type;
         }
 
+        // Set UMD type on ISO
+        sctrlSESetDiscType(PSP_UMD_TYPE_GAME);
+
         int uses_prometheus = 0;
         int has_bootbin = 0;
+
+        virtualpbp_lock();
+        VshCtrlSetUmdFile(fixed_umdfile);
 
         // Execute patched ISOs
         if (isofs_init() < 0) {
             isofs_exit();
+            VshCtrlCloseUmdHandle();
+            virtualpbp_unlock();
+            pspSdkSetK1(k1);
             return -1;
         }
 
@@ -339,6 +343,8 @@ int LoadExecVSHCommonPatched(
         }
 
         isofs_exit();
+        VshCtrlCloseUmdHandle();
+        virtualpbp_unlock();
 
         if (strstr(param->argp, "PBOOT.PBP") != NULL) {
             has_pboot = 1;
@@ -396,6 +402,10 @@ int LoadExecVSHCommonPatched(
         logmsg3("[DEBUG]: %s: will execute apitype=0x%03X file=%s\n", __func__, apitype, file);
         return sctrlKernelLoadExecVSHWithApitype(apitype, file, param);
     }
+
+    virtualpbp_lock();
+    VshCtrlSetUmdFile("");
+    virtualpbp_unlock();
 
     // Enable 1.50 homebrews boot
     char *perc = strchr(param->argp, '%');

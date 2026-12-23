@@ -18,6 +18,9 @@
 // #include "systemctrl_me.h"
 #include "../bits/iso_common.h"
 #include "umd9660_driver.h"
+#ifdef ADRENALINE_CHD
+#include <libchd.h>
+#endif
 
 void sceUmdSetDriveStatus(int status);
 
@@ -79,7 +82,13 @@ static int umd9660_read_pvd(void) {
         .size = SECTOR_SIZE,
     };
 
-    int ret = sceKernelExtendKernelStack(0x2000, (void *)iso_read, &read_arg);
+    int stack_size = 0x2000;
+#ifdef ADRENALINE_CHD
+    if (chd_is_path(g_iso_fn)) {
+        stack_size = 0x4000;
+    }
+#endif
+    int ret = sceKernelExtendKernelStack(stack_size, (void *)iso_read, &read_arg);
     if (ret != SECTOR_SIZE) {
         logmsg("[ERROR]: %s: Failed to read PVD: 0x%08X\n", __func__, ret);
         return (ret < 0) ? ret : SCE_EIO;
@@ -130,6 +139,7 @@ static int umd9660_exit(PspIoDrvArg *arg) {
     SceUInt sp = 0x7A120;
 
     sceKernelWaitSema(g_umd_sema /*data2740*/, 1, &sp);
+    iso_close();
 
     if (g_sectorbuf) {
         sctrlKernelFree(g_sectorbuf);
@@ -149,7 +159,7 @@ static int umd9660_open(PspIoDrvFileArg *arg, char *file, int flags, SceMode mod
     int i = 0;
 
     for (i = 0; i < 16; i++) {
-        if (sceIoLseek32(g_iso_fd, 0, PSP_SEEK_SET) < 0) {
+        if (!iso_is_alive()) {
             iso_open();
         } else {
             if (sceKernelWaitSema(g_umd_sema, 1, NULL) < 0) {
@@ -181,7 +191,13 @@ static int _isoReadUmdFileInner(u32 offset, void *ptr, u32 data_len) {
     g_read_arg.address = ptr;
     g_read_arg.size = data_len;
 
-    int ret = sceKernelExtendKernelStack(0x2000, (void *)iso_read, &g_read_arg);
+    int stack_size = 0x2000;
+#ifdef ADRENALINE_CHD
+    if (chd_is_path(g_iso_fn)) {
+        stack_size = 0x4000;
+    }
+#endif
+    int ret = sceKernelExtendKernelStack(stack_size, (void *)iso_read, &g_read_arg);
 
     if (g_umd_seek && g_umd_delay_strat == UMD_DELAY_STRAT_GLOBAL) {
         // simulate seek time
@@ -661,7 +677,9 @@ int isoSwapUmdFile(const char *new_file_path, char *previous, SceSize previous_s
             g_cur_offset = 0;
             g_last_read_offset = 0;
             umd9660_read_pvd();
-            sceIoLseek32(g_iso_fd, 0, PSP_SEEK_SET);
+            if (g_iso_fd >= 0) {
+                sceIoLseek32(g_iso_fd, 0, PSP_SEEK_SET);
+            }
         }
 
         if (locked) {
@@ -682,7 +700,9 @@ int isoSwapUmdFile(const char *new_file_path, char *previous, SceSize previous_s
         return res;
     }
 
-    sceIoLseek32(g_iso_fd, 0, PSP_SEEK_SET);
+    if (g_iso_fd >= 0) {
+        sceIoLseek32(g_iso_fd, 0, PSP_SEEK_SET);
+    }
 
     if (locked) {
         sceKernelSignalSema(g_umd_sema, 1);

@@ -1,3 +1,11 @@
+set(GALAXY_CHD_STUBS)
+set(GALAXY_CHD_DEFS)
+
+if(ENABLE_CHD)
+  list(APPEND GALAXY_CHD_STUBS libchd_stub)
+  list(APPEND GALAXY_CHD_DEFS ADRENALINE_CHD)
+endif()
+
 add_cef_prx(galaxy
   SRC_FILES
     src/main.c
@@ -17,7 +25,12 @@ add_cef_prx(galaxy
     pspiofilemgr_kernel
     pspsystemctrl_kernel
     pspstdio_kernel
-	pspumd_driver
+    pspumd_driver
+    ${GALAXY_CHD_STUBS}
 )
+
+if(ENABLE_CHD)
+  target_compile_definitions(galaxy PRIVATE ${GALAXY_CHD_DEFS})
+endif()
 
 copy_prx_flash0(galaxy GalaxyController)

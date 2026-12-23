@@ -34,6 +34,17 @@
 #include "iso_common.h"
 #include <adrenaline_log.h>
 
+#ifdef ADRENALINE_CHD
+#include <limits.h>
+#include <psploadcore.h>
+#include <libchd.h>
+static chd_data *g_iso_chd = NULL;
+
+static int is_libchd_available(void) {
+    return sceKernelFindModuleByName(LIBCHD_MODULE_NAME) != NULL;
+}
+#endif
+
 #include <string.h>
 
 // Iso filename
@@ -195,9 +206,11 @@ static
     int iso_alloc() {
 #ifdef __USE_USER_ALLOC
     // allocate iso sector buffer
-    g_sector_buffer = user_malloc(ISO_SECTOR_SIZE);
     if (g_sector_buffer == NULL) {
-        return -6;
+        g_sector_buffer = user_malloc(ISO_SECTOR_SIZE);
+        if (g_sector_buffer == NULL) {
+            return -6;
+        }
     }
 #else
     // lets use our own heap so that kram usage depends on game format (less heap needed for
@@ -229,7 +242,9 @@ static
     if (g_is_compressed) {
         ciso_close(&g_ciso_file);
     }
-    user_free(g_sector_buffer);
+    if (g_sector_buffer != NULL) {
+        user_free(g_sector_buffer);
+    }
 #else
     if (g_is_compressed) {
         ciso_close(&g_ciso_file);
@@ -250,9 +265,68 @@ int iso_open(void) {
         return SCE_EINVAL;
     }
 
+#ifdef ADRENALINE_CHD
+    if (g_iso_chd != NULL) {
+        chd_data_close(g_iso_chd);
+        g_iso_chd = NULL;
+    }
+#endif
+
     wait_until_ms0_ready();
-    sceIoClose(g_iso_fd);
+    if (g_iso_fd >= 0) {
+        sceIoClose(g_iso_fd);
+        g_iso_fd = -1;
+    }
     g_iso_opened = 0;
+    g_is_compressed = 0;
+
+#ifdef ADRENALINE_CHD
+    if (chd_is_path(g_iso_fn)) {
+        if (!is_libchd_available()) {
+            g_total_sectors = -1;
+            return SCE_ENODEV;
+        }
+        int open_rc = chd_data_open(&g_iso_chd, g_iso_fn);
+        uint64_t secs = (open_rc == 0) ? chd_data_sectors(g_iso_chd) : 0;
+        if (open_rc != 0 || secs > INT_MAX) {
+            if (g_iso_chd != NULL) {
+                chd_data_close(g_iso_chd);
+                g_iso_chd = NULL;
+            }
+            g_total_sectors = -1;
+            return SCE_ENODEV;
+        }
+        if (sceKernelApplicationType() != PSP_INIT_KEYCONFIG_VSH) {
+            if (sceKernelFindModuleByName("sceNp9660_driver") != NULL) {
+                if (chd_data_set_io_cache_budget(g_iso_chd, 64 * 1024) != 0) {
+                    chd_data_set_io_cache_budget(g_iso_chd, 32 * 1024);
+                }
+                if (chd_data_set_decoded_cache_budget(g_iso_chd, 32 * 1024) != 0) {
+                    chd_data_set_decoded_cache_budget(g_iso_chd, 16 * 1024);
+                }
+            } else {
+                /* Multi-stream 16 KiB file-block LRU + decoded hunk LRU keeps interleaved
+                 * FMV/audio/asset streams and map windows hot without single-window thrashing. */
+                if (chd_data_set_io_cache_budget(g_iso_chd, 128 * 1024) != 0) {
+                    chd_data_set_io_cache_budget(g_iso_chd, 64 * 1024);
+                }
+                if (chd_data_set_decoded_cache_budget(g_iso_chd, 64 * 1024) != 0) {
+                    chd_data_set_decoded_cache_budget(g_iso_chd, 32 * 1024);
+                }
+            }
+        }
+        int alloc_res = iso_alloc();
+        if (alloc_res < 0) {
+            chd_data_close(g_iso_chd);
+            g_iso_chd = NULL;
+            g_total_sectors = -1;
+            return alloc_res;
+        }
+        g_total_sectors = (int)secs;
+        g_iso_opened = 1;
+        return 0;
+    }
+#endif
 
     int retries = 0;
     do {
@@ -313,6 +387,35 @@ int iso_read(IoReadArg *args) {
     );
 
     int ret;
+#ifdef ADRENALINE_CHD
+    if (chd_is_path(g_iso_fn)) {
+        if (!is_libchd_available()) {
+            return SCE_ENODEV;
+        }
+        ret = -1;
+        for (int i = 0; i < g_max_retries; ++i) {
+            if (!g_iso_chd) {
+                if (iso_open() < 0 || !g_iso_chd) {
+                    sceKernelDelayThread(20000);
+                    continue;
+                }
+            }
+            ret = chd_data_read(g_iso_chd, args->offset, args->address, args->size);
+            if (ret >= 0) {
+                break;
+            }
+            logmsg("[ERROR]: %s: %s chd read retry %d error %d\n", __func__, g_iso_fn, i, ret);
+            if (iso_open() < 0 || !g_iso_chd) {
+                sceKernelDelayThread(20000);
+            }
+        }
+        if (ret < 0) {
+            ret = SCE_ENODEV;
+        }
+        logmsg4("[DEBUG]: %s: returned %d (0x%08lX)\n", __func__, ret, (u32)ret);
+        return ret;
+    }
+#endif
     if (g_is_compressed) {
         ret = ciso_read(&g_ciso_file, args->address, args->size, args->offset);
     } else {
@@ -324,6 +427,15 @@ int iso_read(IoReadArg *args) {
 }
 
 void iso_close() {
+#ifdef ADRENALINE_CHD
+    if (g_iso_chd != NULL) {
+        chd_data_close(g_iso_chd);
+        g_iso_chd = NULL;
+        if (is_libchd_available()) {
+            chd_data_kernel_shutdown();
+        }
+    }
+#endif
     if (g_iso_fd >= 0) {
         sceIoClose(g_iso_fd);
         g_iso_fd = -1;
@@ -336,6 +448,21 @@ void iso_close() {
     g_is_compressed = 0;
     memset(g_iso_fn, 0, sizeof(g_iso_fn));
 }
+
+int iso_is_alive(void) {
+#ifdef ADRENALINE_CHD
+    if (g_iso_chd != NULL) {
+        return chd_data_is_alive(g_iso_chd);
+    }
+#endif
+    return (g_iso_fd >= 0 && sceIoLseek32(g_iso_fd, 0, PSP_SEEK_SET) >= 0) ? 1 : 0;
+}
+
+#ifdef ADRENALINE_CHD
+int iso_is_chd_open(void) {
+    return (g_iso_opened && g_iso_chd != NULL) ? 1 : 0;
+}
+#endif
 
 #ifdef __ISO_EXTRA__
 int iso_re_open(void) {

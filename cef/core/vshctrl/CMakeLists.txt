@@ -1,3 +1,11 @@
+set(VSHCTRL_CHD_STUBS)
+set(VSHCTRL_CHD_DEFS)
+
+if(ENABLE_CHD)
+  list(APPEND VSHCTRL_CHD_STUBS libchd_stub)
+  list(APPEND VSHCTRL_CHD_DEFS ADRENALINE_CHD)
+endif()
+
 add_cef_prx(vshctrl
   SRC_FILES
     src/main.c
@@ -25,10 +33,11 @@ add_cef_prx(vshctrl
     pspsysmem_kernel
     pspinit_kernel
     pspctrl_driver
-	pspkernel
+    pspkernel
+    ${VSHCTRL_CHD_STUBS}
 )
 
 target_include_directories(vshctrl PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
-target_compile_definitions(vshctrl PRIVATE __USE_USER_ALLOC)
+target_compile_definitions(vshctrl PRIVATE __USE_USER_ALLOC ${VSHCTRL_CHD_DEFS})
 
 copy_prx_flash0(vshctrl VshControl)

@@ -88,6 +88,8 @@ typedef struct {
 int virtualpbp_init();
 int virtualpbp_exit();
 int virtualpbp_reset();
+void virtualpbp_lock(void);
+void virtualpbp_unlock(void);
 int virtualpbp_add(char *isofile, ScePspDateTime *mtime, VirtualPbp *res);
 int virtualpbp_fastadd(VirtualPbp *pbp);
 int virtualpbp_open(int i);

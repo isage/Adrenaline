@@ -37,6 +37,7 @@ $/kd/semawm.prx V
 $/kd/amctrl.prx VGPAEM
 $/kd/npdrm.prx VPEM
 $/kd/iofilemgr_dnas.prx VGPAEM
+$/kd/libchd.prx VGEM
 $/kd/inferno.prx VGEM
 $/kd/isofs.prx VGEM
 $/kd/chnnlsv.prx VP
