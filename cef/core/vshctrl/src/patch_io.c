@@ -33,8 +33,8 @@
 
 #include "externs.h"
 #include "patch_io.h"
-#include "virtualpbpmgr.h"
 #include "virtual_mp4.h"
+#include "virtualpbpmgr.h"
 
 #define DUMMY_CAT_ISO_EXTENSION "     "
 #define MAX_FILES 128
@@ -502,7 +502,7 @@ SceUID sceIoOpenPatched(const char *file, int flags, SceMode mode) {
     int k1 = pspSdkSetK1(0);
     int res = SCE_ENOENT;
 
-    if (is_video_path(file)){
+    if (is_video_path(file)) {
         res = videoIoOpen(file, flags, mode);
         pspSdkSetK1(k1);
         return res;
@@ -730,7 +730,7 @@ int sceIoRemovePatched(const char *file) {
 
     int res;
 
-    if (is_video_path(file)){
+    if (is_video_path(file)) {
         res = videoRemove(file);
         return res;
     }

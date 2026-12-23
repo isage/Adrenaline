@@ -46,6 +46,7 @@
 
 #include "../adrenaline_version.h"
 #include "../adrenaline_vita.h"
+#include "avcdec.h"
 #include "flashfs.h"
 #include "main.h"
 #include "menu.h"
@@ -56,7 +57,6 @@
 #include "titleinfo.h"
 #include "usb.h"
 #include "utils.h"
-#include "avcdec.h"
 
 INCLUDE_EXTERN_RESOURCE(payloadex_bin);
 INCLUDE_EXTERN_RESOURCE(payloadex_ark_bin);
@@ -470,7 +470,6 @@ static int AdrenalineCompat(SceSize args, void *argp) {
         } else if (request->cmd == ADRENALINE_VITA_CMD_POWER_UNLOCK) {
             unlockPower();
             res = 0;
-
         }
 
         ScePspemuKermitSendResponse(KERMIT_MODE_EXTRA_2, request, (uint64_t)res);
@@ -889,7 +888,7 @@ int module_start(SceSize args, void *argp) {
     );
 
     // SceVideodecUser
-	AvcdecPatchInit();
+    AvcdecPatchInit();
 
     // ScePspemu
     if (module_nid == 0x2714F07D) { // 3.60 retail

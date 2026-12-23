@@ -32,7 +32,7 @@
 #include "video_plugin.h"
 #include "xmbctrl.h"
 
-    static int (*pathToStr)(void *pathObj, char *buf, int size) = NULL;
+static int (*pathToStr)(void *pathObj, char *buf, int size) = NULL;
 static const u16 *(*pafGetText)(void *resource, const char *name) = NULL;
 static void (*MsvOptionMenu_Execute)(u32 *m, int slot) = NULL;
 static void (*MsvOptionMenu_SetItemLabel)(u32 *m, void *item, u32 *ev, void *unused) = NULL;

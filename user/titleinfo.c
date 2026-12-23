@@ -211,8 +211,8 @@ int ScePspemuInitTitleSpecificInfoPatched(const char *titleid, SceUID uid) {
     // 0x0010 - repeat last frame
     // 0x0008 - ignore audio errors
     // 0x0004 - blank on missing frame
-    // 0x0002 - separate audio thread. This will cause problems with PMF. KillZone wont't work for example
-    // 0x0001 - disable async decode
+    // 0x0002 - separate audio thread. This will cause problems with PMF. KillZone wont't work for
+    // example 0x0001 - disable async decode
     info[0x18] = 0xFFFFFFFF;
 
     // PocketStation irda send timeout, pulse bias,

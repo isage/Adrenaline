@@ -50,7 +50,7 @@ int cfwBoot(int arg1, int arg2, int arg3, int arg4, int arg5, int arg6, int arg7
         arkconf.recovery = 1;
     }
 
-    memcpy((ARKConfig*)ARK_CONFIG, &arkconf, sizeof(ARKConfig));
+    memcpy((ARKConfig *)ARK_CONFIG, &arkconf, sizeof(ARKConfig));
 
     // Configure
     configureBoot(&g_bleconf);

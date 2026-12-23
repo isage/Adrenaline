@@ -166,7 +166,7 @@ int sceKernelBootLoadFilePatched(BootFile *file, void *a1, void *a2, void *a3, v
 
     if (_strcmp(file->name, "pspbtcnf.bin") == 0) {
         file->name = (g_rebootex_config->bootfileindex == BOOT_MODE_RECOVERY) ? "/kd/pspbtrnf.bin"
-                                                                         : "/kd/pspbtjnf.bin";
+                                                                              : "/kd/pspbtjnf.bin";
 
         if (g_rebootex_config->bootfileindex == BOOT_MODE_RECOVERY) {
             g_rebootex_config->bootfileindex = BOOT_MODE_NORMAL;

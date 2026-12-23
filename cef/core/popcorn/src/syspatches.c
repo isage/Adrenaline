@@ -524,7 +524,9 @@ static int sceIoReadPatched(SceUID fd, u8 *data, SceSize size) {
 
             // replace a placeholder TOC lead-out with the disc's real length
             if (!g_is_official && res >= 0x420) {
-                fix_placeholder_leadout(data, get_disc_blocks(fd, i, g_psiso_offsets[i], pos + res));
+                fix_placeholder_leadout(
+                    data, get_disc_blocks(fd, i, g_psiso_offsets[i], pos + res)
+                );
             }
         }
     }

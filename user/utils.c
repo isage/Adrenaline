@@ -47,7 +47,8 @@ int debugPrintf(const char *text, ...) {
     sceClibPrintf("%s", string);
 
     SceUID fd = sceIoOpen(
-        "ux0:data/PSPEMUCFW/adrenaline_user_log.txt", SCE_O_WRONLY | SCE_O_CREAT | SCE_O_APPEND, 0777
+        "ux0:data/PSPEMUCFW/adrenaline_user_log.txt", SCE_O_WRONLY | SCE_O_CREAT | SCE_O_APPEND,
+        0777
     );
     if (fd >= 0) {
         sceIoWrite(fd, string, strlen(string));

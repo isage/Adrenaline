@@ -35,8 +35,8 @@
 // placeholder TOC lead-out (27:19:22) and a zero disc size, so POPS believes the disc
 // is shorter than it is and reads past that point fail (e.g. FMV/XA streams).
 #define PSISO_INDEX_OFFSET 0x4000
-#define PSISO_DATA_OFFSET  0x100000
-#define PSISO_BLOCK_SIZE   0x9300
+#define PSISO_DATA_OFFSET 0x100000
+#define PSISO_BLOCK_SIZE 0x9300
 #define PSISO_BLOCK_SECTORS 16
 
 u32 searchLibCryptMagicWord(const char *disc_id);

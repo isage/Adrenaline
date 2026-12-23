@@ -36,8 +36,7 @@ int Umd9660ReadSectors(int lba, int nsectors, void *buf) {
 
     int read = iso_read(&read_arg);
     logmsg3(
-        "[DEBUG]: %s: iso_read returned %d for lba=%d sectors=%d\n", __func__, read, lba,
-        nsectors
+        "[DEBUG]: %s: iso_read returned %d for lba=%d sectors=%d\n", __func__, read, lba, nsectors
     );
     if (read < 0) {
         return read;

@@ -74,9 +74,9 @@
  * its command has no detail buffer to describe them in.
  */
 
+#include <psp2/kernel/dmac.h>
 #include <psp2/kernel/processmgr.h>
 #include <psp2/kernel/sysmem.h>
-#include <psp2/kernel/dmac.h>
 #include <psp2/videodec.h>
 
 #include <stddef.h>
@@ -215,7 +215,8 @@ static const uint8_t *GuestInput(uint32_t addr, uint32_t size) {
     return (memory != NULL) ? memory + (addr - start) : NULL;
 }
 
-static void *AllocBlock(const char *name, SceKernelMemBlockType type, uint32_t size, SceUID *block) {
+static void *
+AllocBlock(const char *name, SceKernelMemBlockType type, uint32_t size, SceUID *block) {
     void *base = NULL;
 
     *block = sceKernelAllocMemBlock(name, type, size, NULL);
@@ -863,15 +864,13 @@ static int DecodeUnit(const uint8_t *es, uint32_t size) {
     for (uint32_t i = 0; i < n; i++) {
         M4vdecPicture *p = list[i];
 
-        StorePictureFrom(
-            p->frame.pPicture[0], p->frame.horizontalSize, p->frame.verticalSize
-        );
+        StorePictureFrom(p->frame.pPicture[0], p->frame.horizontalSize, p->frame.verticalSize);
     }
 
 #ifdef DEBUG
     if (Logged(g_frames) || (res < 0 && g_errors < LOG_ERRORS)) {
-        LOG("decode %u, 0x%X bytes: 0x%08X, %u pictures\n", (unsigned)g_frames,
-            (unsigned)size, res, (unsigned)pictures.outputs);
+        LOG("decode %u, 0x%X bytes: 0x%08X, %u pictures\n", (unsigned)g_frames, (unsigned)size, res,
+            (unsigned)pictures.outputs);
     }
 #endif
 

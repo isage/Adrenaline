@@ -180,7 +180,7 @@ void AvcdecPatchTerm(void);
  * request must be answered here and never reach ScePspemu, which stops on a
  * fatal error at the sight of it.
  */
-int  M4vdecServe(const SceKermitRequest *request, uint64_t *response);
+int M4vdecServe(const SceKermitRequest *request, uint64_t *response);
 void M4vdecTerm(void);
 
 #endif

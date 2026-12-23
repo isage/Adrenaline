@@ -126,7 +126,8 @@ static void ReportCodeAddress(const char *what, u32 address) {
 
     if (mod != NULL) {
         logmsg(
-            "[CRASH]: %s 0x%08lX: %s + 0x%lX\n", what, address, mod->modname, address - mod->text_addr
+            "[CRASH]: %s 0x%08lX: %s + 0x%lX\n", what, address, mod->modname,
+            address - mod->text_addr
         );
     } else {
         logmsg("[CRASH]: %s 0x%08lX: no module\n", what, address);

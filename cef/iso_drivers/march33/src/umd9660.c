@@ -1,11 +1,11 @@
 #include <string.h>
 
 #include <psperror.h>
+#include <pspiofilemgr.h>
 #include <pspkernel.h>
 #include <pspsdk.h>
 #include <pspsysevent.h>
 #include <pspthreadman_kernel.h>
-#include <pspiofilemgr.h>
 
 #include <adrenaline_log.h>
 #include <isoctrl.h>

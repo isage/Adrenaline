@@ -136,17 +136,16 @@ int g_num_items = N_ITEMS;
 int g_needs_unload = 0;
 
 // Modules that needs to unload
-char *g_modules[] = {
-    "game_plugin_module",         "msvideo_plugin_module",
-    "photo_browser_module",       "photo_main_plugin_module",
-    "photo_player_module",        "visualizer_module",
-    "music_parser_module",        "sceASFParser",
-    "music_player_module",        "sceFileParserBase_Module",
-    "content_browser_module",     "launcher_plugin_module",
-    "sceMGVideo_Service",         "mcore",
-    "sceFont_Library_ARIB",       "mp4msv_module",
-    "msvideo_main_plugin_module", "vsh_module", "video_main_plugin_module", "video_plugin_module"
-};
+char *g_modules[] = {"game_plugin_module",         "msvideo_plugin_module",
+                     "photo_browser_module",       "photo_main_plugin_module",
+                     "photo_player_module",        "visualizer_module",
+                     "music_parser_module",        "sceASFParser",
+                     "music_player_module",        "sceFileParserBase_Module",
+                     "content_browser_module",     "launcher_plugin_module",
+                     "sceMGVideo_Service",         "mcore",
+                     "sceFont_Library_ARIB",       "mp4msv_module",
+                     "msvideo_main_plugin_module", "vsh_module",
+                     "video_main_plugin_module",   "video_plugin_module"};
 
 int OnModuleStart(SceModule *mod) {
     char *modname = mod->modname;

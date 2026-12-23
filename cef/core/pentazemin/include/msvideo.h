@@ -9,5 +9,4 @@
 /* The highest rate a picture is shown two vblanks at, in fields a second */
 #define MAX_HELD_FIELD_RATE 61
 
-
 #endif /* __MPEGBASE__ */

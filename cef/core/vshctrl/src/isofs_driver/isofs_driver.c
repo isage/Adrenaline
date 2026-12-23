@@ -1,14 +1,14 @@
 #include <stdlib.h>
 #include <string.h>
 
-#include <pspsdk.h>
 #include <psperror.h>
 #include <pspiofilemgr.h>
+#include <pspsdk.h>
 
 #include <systemctrl_se.h>
 
-#include "isofs_driver/isofs_driver.h"
 #include "../bits/iso_common.h"
+#include "isofs_driver/isofs_driver.h"
 
 #define MAX_HANDLERS 32
 #define SIZE_OF_SECTORS (SECTOR_SIZE * 8) + 64
@@ -321,7 +321,7 @@ int isofs_fastinit() {
     return 0;
 }
 
-int isofs_init_with(const char * isopath) {
+int isofs_init_with(const char *isopath) {
     strncpy(g_iso_fn, isopath, sizeof(g_iso_fn) - 1);
 
     return isofs_init();

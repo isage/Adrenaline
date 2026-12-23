@@ -38,8 +38,8 @@ static const char *music_icon_path = "/UMD_AUDIO/ICON0.PNG"; // does this even e
 static const char *g_iso_modules[] = {
     "EPI-InfernoDriver", "EPI-March33Driver", "EPI-MEisoDriver", "EPI-GalaxyController"
 };
-// static int (*_isoSwapUmdFile)(const char *new_file_path, char *previous, SceSize previous_size) = NULL;
-// static int findSwapIsoFunction() {
+// static int (*_isoSwapUmdFile)(const char *new_file_path, char *previous, SceSize previous_size) =
+// NULL; static int findSwapIsoFunction() {
 
 //     for (int i = 0; i < 4; i++) {
 //         _isoSwapUmdFile =

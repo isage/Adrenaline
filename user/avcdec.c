@@ -98,10 +98,10 @@
  * first.  Here every title gets the second, as in the Videos application.
  */
 
+#include <psp2/kernel/dmac.h>
 #include <psp2/kernel/processmgr.h>
 #include <psp2/kernel/sysmem.h>
 #include <psp2/kernel/threadmgr.h>
-#include <psp2/kernel/dmac.h>
 #include <psp2/videodec.h>
 #include <taihen.h>
 
@@ -1137,7 +1137,9 @@ static int sceAvcdecDecodeGetPictureInternalPatched(
 
     AVC_END_TIME(&g_cost.output, since);
 
-    debugPrintf("[AVC] < picture 0x%08X out %d\n", res, array != NULL ? (int)array->numOfOutput : -1);
+    debugPrintf(
+        "[AVC] < picture 0x%08X out %d\n", res, array != NULL ? (int)array->numOfOutput : -1
+    );
 
     FinishOutputPictures(array, saved, res, "picture");
 

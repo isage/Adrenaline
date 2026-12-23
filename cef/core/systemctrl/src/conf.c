@@ -105,7 +105,7 @@ int sctrlSEGetConfigEx(SEConfig *config, int size) {
     int res = 0;
 
     SceUID fd = sceIoOpen("flash1:/config.epi", PSP_O_RDONLY, 0);
-    if (fd < 0 ) {
+    if (fd < 0) {
         fd = sceIoOpen("flash1:/config.adrenaline", PSP_O_RDONLY, 0);
     }
     if (fd < 0) {
@@ -183,8 +183,7 @@ int sctrlSESetConfigEx(SEConfig *cnf, int size) {
 
     int k1 = pspSdkSetK1(0);
 
-    SceUID fd =
-        sceIoOpen("flash1:/config.epi", PSP_O_WRONLY | PSP_O_CREAT | PSP_O_TRUNC, 0777);
+    SceUID fd = sceIoOpen("flash1:/config.epi", PSP_O_WRONLY | PSP_O_CREAT | PSP_O_TRUNC, 0777);
     if (fd < 0) {
         pspSdkSetK1(k1);
         return fd;
@@ -252,7 +251,6 @@ int sctrlSERstConfig(SEConfig *conf) {
     return sctrlSERstConfigEx(conf, sizeof(SEConfigEPI));
 }
 
-
 int sctrlSERstConfigEx(SEConfig *conf, int size) {
     if (conf == NULL) {
         return SCE_EINVAL;
@@ -261,9 +259,13 @@ int sctrlSERstConfigEx(SEConfig *conf, int size) {
         return SCE_ERR_INSIZE;
     }
 
-    u32 magic = *(u32*)conf;
+    u32 magic = *(u32 *)conf;
     if (magic == SECONFIG_MAGIC_EPI1) {
-        memset(conf, 0, (conf->adr.magic[1] == ADRENALINE717_CFG_MAGIC_2) ? sizeof(SEConfigEPI717) : sizeof(SEConfigEPI));
+        memset(
+            conf, 0,
+            (conf->adr.magic[1] == ADRENALINE717_CFG_MAGIC_2) ? sizeof(SEConfigEPI717)
+                                                              : sizeof(SEConfigEPI)
+        );
     } else {
         return SCE_EINVAL;
     }

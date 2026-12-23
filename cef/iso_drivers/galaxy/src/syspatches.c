@@ -23,10 +23,9 @@
 #include <pspsysmem_kernel.h>
 #include <pspthreadman_kernel.h>
 #include <pspumd.h>
-#include <pspiofilemgr.h>
 
-#include <psperror.h>
 #include <cfwmacros.h>
+#include <psperror.h>
 #include <systemctrl.h>
 
 #include <adrenaline_log.h>

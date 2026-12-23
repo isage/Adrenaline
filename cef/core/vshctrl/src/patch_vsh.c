@@ -281,7 +281,7 @@ int sceUpdateDownloadSetVersionPatched(int version) {
     int (*sceUpdateDownloadSetUrl)(const char *url) =
         (void *)sctrlHENFindFunction("SceUpdateDL_Library", "sceLibUpdateDL", 0xF7E66CB4);
 
-    snprintf(updater_url, sizeof(updater_url)-1, "%s/psp-updatelist.txt", g_server);
+    snprintf(updater_url, sizeof(updater_url) - 1, "%s/psp-updatelist.txt", g_server);
     logmsg("[INFO]: Update URL set to %s\n", updater_url);
     sceUpdateDownloadSetUrl(updater_url);
     int res = sceUpdateDownloadSetVersion(sctrlSEGetVersion());
