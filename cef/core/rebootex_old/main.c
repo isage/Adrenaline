@@ -196,7 +196,6 @@ int sceKernelBootLoadFilePatched(BootFile *file, void *a1, void *a2, void *a3, v
                 break;
 
             case BOOT_MODE_OE_LEGACY:
-            case BOOT_MODE_VSHUMD:
                 {
                     if (g_cfw_config->umd_mode == ISO_MODE_INFERNO) {
                         g_rebootex_config->bootfileindex = BOOT_MODE_INFERNO;
@@ -216,6 +215,11 @@ int sceKernelBootLoadFilePatched(BootFile *file, void *a1, void *a2, void *a3, v
                     }
                     break;
                 }
+
+            case BOOT_MODE_VSHUMD:
+                g_rebootex_config->bootfileindex = BOOT_MODE_INFERNO;
+                file->name = "/kd/pspbtknf.bin";
+                break;
         }
 
         if (g_rebootex_config->bootfileindex == BOOT_MODE_RECOVERY) {
