@@ -555,3 +555,15 @@ void isocache_stat(int reset) {}
 void infernoCacheSetPolicy(int policy) {
     cache_policy = policy;
 }
+
+void infernoCacheInvalidate(void) {
+    g_cache_request_idx = 0;
+
+    if (!cache_on || g_caches == NULL) {
+        return;
+    }
+
+    for (int i = 0; i < g_caches_num; ++i) {
+        disable_cache(&g_caches[i]);
+    }
+}

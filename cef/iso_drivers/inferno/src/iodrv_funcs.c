@@ -93,45 +93,62 @@ static const char *g_djmax_umd_ids[] = {
 static u32 g_head_pos = 0;
 int g_game_fix_type = 0;
 
+int isoReadPrimaryVolumeDescriptor() {
+    if (g_sector_buf == NULL) {
+        return SCE_ENOMEM;
+    }
+
+    IoReadArg read_arg = {
+        .offset = 0x8000,
+        .address = g_sector_buf,
+        .size = ISO_SECTOR_SIZE,
+    };
+
+    int ret = sceKernelExtendKernelStack(0x2000, (void *)iso_read, &read_arg);
+    if (ret != ISO_SECTOR_SIZE) {
+        logmsg("[ERROR]: %s: Failed to read Primary Volume Descriptor: 0x%08X\n", __func__, ret);
+        return (ret < 0) ? ret : SCE_EIO;
+    }
+
+    u8 *pvd = (u8 *)g_sector_buf;
+    g_game_fix_type = 0;
+
+    for (int i = 0; i < NELEMS(g_umd_ids); ++i) {
+        if (memcmp(pvd + 0x00000373, g_umd_ids[i], 10) == 0) {
+            g_game_fix_type = 1;
+            return 0;
+        }
+    }
+
+    for (int i = 0; i < NELEMS(g_djmax_umd_ids); ++i) {
+        if (memcmp(pvd + 0x00000373, g_djmax_umd_ids[i], 10) == 0) {
+            g_game_fix_type = 3;
+            return 0;
+        }
+    }
+
+    // NPUG-80086: FLOW -Life Could be Simple-
+    if (memcmp(pvd + 0x00000373, "NPUG-80086", 10) == 0) {
+        g_game_fix_type = 2;
+    }
+
+    return 0;
+}
+
+void isoResetReadPos(void) {
+    g_head_pos = 0;
+    g_cur_offset = 0;
+    g_last_read_offset = 0;
+}
+
 int inferno_mount(SceSize args, void *arg) {
     while (0 == g_iso_opened) {
         iso_open();
         sceKernelDelayThread(20000);
     }
 
-    g_read_arg.offset = 0x8000;
-    g_read_arg.address = g_sector_buf;
-    g_read_arg.size = ISO_SECTOR_SIZE;
-    iso_read(&g_read_arg);
+    isoReadPrimaryVolumeDescriptor();
 
-    for (int i = 0; i < NELEMS(g_umd_ids); ++i) {
-        if (0 == memcmp(g_read_arg.address + 0x00000373, g_umd_ids[i], 10)) {
-            g_game_fix_type = 1;
-            goto out;
-        }
-    }
-
-    if (g_game_fix_type != 0) {
-        goto out;
-    }
-
-    for (int i = 0; i < NELEMS(g_djmax_umd_ids); ++i) {
-        if (0 == memcmp(g_read_arg.address + 0x00000373, g_djmax_umd_ids[i], 10)) {
-            g_game_fix_type = 3;
-            goto out;
-        }
-    }
-
-    if (g_game_fix_type != 0) {
-        goto out;
-    }
-
-    // NPUG-80086: FLOW -Life Could be Simple-
-    if (0 == memcmp(g_read_arg.address + 0x00000373, "NPUG-80086", 10)) {
-        g_game_fix_type = 2;
-    }
-
-out:
     sceUmdSetDriveStatus(PSP_UMD_PRESENT | PSP_UMD_INITED);
     sceKernelExitDeleteThread(0);
     return 0;

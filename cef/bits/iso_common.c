@@ -235,8 +235,12 @@ static
     if (g_is_compressed) {
         ciso_close(&g_ciso_file);
     }
-    sceKernelFreeHeapMemory(heapid, g_sector_buffer);
-    sceKernelDeleteHeap(heapid);
+    if (heapid >= 0) {
+        if (g_sector_buffer != NULL) {
+            sceKernelFreeHeapMemory(heapid, g_sector_buffer);
+        }
+        sceKernelDeleteHeap(heapid);
+    }
 #endif // __USE_USER_ALLOC
     heapid = -1;
     g_sector_buffer = NULL;
@@ -321,8 +325,10 @@ int iso_read(IoReadArg *args) {
 }
 
 void iso_close() {
-    sceIoClose(g_iso_fd);
-    g_iso_fd = -1;
+    if (g_iso_fd >= 0) {
+        sceIoClose(g_iso_fd);
+        g_iso_fd = -1;
+    }
     g_iso_opened = 0;
 
     iso_free();

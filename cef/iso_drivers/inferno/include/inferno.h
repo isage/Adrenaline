@@ -59,7 +59,14 @@ extern int infernoSetDiscType(int type);
 extern int infernoCacheInit(int cache_size, int cache_num, int partition);
 extern int infernoCacheAdd(u32 pos, int len);
 extern void infernoCacheSetPolicy(int policy);
+extern void infernoCacheInvalidate(void);
 
 int _isoReadUmdFileInner(u32 offset, void *ptr, u32 data_len);
+
+int HasInsertEjectCallback(void);
+void NotifyInsertEject(int u);
+
+void isoResetReadPos(void);
+int isoReadPrimaryVolumeDescriptor(void);
 
 #endif

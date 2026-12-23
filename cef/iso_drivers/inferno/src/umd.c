@@ -252,6 +252,19 @@ static inline void set_gp(u32 gp) {
     __asm__ volatile("move $gp, %0" : : "r"(gp));
 }
 
+int HasInsertEjectCallback(void) {
+    return g_ie_callback != NULL;
+}
+
+void NotifyInsertEject(int state) {
+    if (g_ie_callback != NULL) {
+        u32 old_gp = get_gp();
+        set_gp(g_prev_gp);
+        (*g_ie_callback)(g_ie_callback_id, g_ie_callback_arg, state);
+        set_gp(old_gp);
+    }
+}
+
 // for now 6.20/6.35 share the same patch
 int sceUmdManRegisterInsertEjectUMDCallBack(u32 id, void *callback, void *arg) {
     int res = 0;
@@ -289,13 +302,7 @@ int sceUmdManRegisterInsertEjectUMDCallBack(u32 id, void *callback, void *arg) {
     }
     sctrlFlushCache();
 
-    if (NULL == g_ie_callback) {
-        res = 0;
-        goto exit;
-    }
-
-    set_gp(g_prev_gp);
-    (*g_ie_callback)(g_ie_callback_id, g_ie_callback_arg, 1);
+    NotifyInsertEject(1);
 
 exit:
     logmsg3(
@@ -508,6 +515,7 @@ void sceUmdSetDriveStatus(int status) {
         sceUmdSetErrorStatus(0);
     }
 
+    sceKernelClearEventFlag(g_drive_status_evf, g_drive_status);
     sceKernelSetEventFlag(g_drive_status_evf, g_drive_status);
     sceKernelCpuResumeIntr(intr);
     do_umd_notify(g_drive_status);
