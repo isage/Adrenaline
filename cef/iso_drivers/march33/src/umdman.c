@@ -22,10 +22,17 @@ int sceUmdManUnRegisterImposeCallback(int id) {
     return 0;
 }
 
-static void NotifyInsertEjectCallback(int u) {
+int HasInsertEjectCallback(void) {
+    return g_iecallback != NULL;
+}
+
+void NotifyInsertEjectCallback(int u) {
     if (g_iecallback) {
-        asm("lw $gp, 0(%0)\n" ::"r"(&g_gp_iecallback));
+        u32 old_gp;
+        asm volatile("move %0, $gp\n" : "=r"(old_gp));
+        asm volatile("lw $gp, 0(%0)\n" ::"r"(&g_gp_iecallback));
         g_iecallback(g_id_iecallback, g_arg_iecallback, u);
+        asm volatile("move $gp, %0\n" ::"r"(old_gp));
     }
 }
 

@@ -15,6 +15,7 @@
 #include "malloc.h"
 #include "mediaman.h"
 #include "umd9660.h"
+#include "umdman.h"
 
 void sceUmdSetDriveStatus(int status);
 
@@ -110,47 +111,140 @@ int isoReopenUmdFile(void) {
     return res;
 }
 
+static int umd_read_pvd(void) {
+    if (g_umdpvd == NULL) {
+        return SCE_ENOMEM;
+    }
+
+    IoReadArg read_arg = {
+        .offset = 0x10 * SECTOR_SIZE,
+        .address = g_umdpvd,
+        .size = SECTOR_SIZE,
+    };
+
+    int ret = sceKernelExtendKernelStack(0x2000, (void *)iso_read, &read_arg);
+    if (ret != SECTOR_SIZE) {
+        logmsg("[ERROR]: %s: Failed to read PVD: 0x%08X\n", __func__, ret);
+        return (ret < 0) ? ret : SCE_EIO;
+    }
+
+    char *gamecode = (char *)g_umdpvd + 0x373;
+    g_game_group = 0;
+
+    for (int i = 0; i < N_GAME_GROUP1; i++) {
+        if (memcmp(gamecode, g_game_group1[i], 10) == 0) {
+            g_game_group = 1;
+            return 0;
+        }
+    }
+
+    for (int i = 0; i < N_GAME_GROUP2; i++) {
+        if (memcmp(gamecode, g_game_group2[i], 10) == 0) {
+            g_game_group = 2;
+            return 0;
+        }
+    }
+
+    for (int i = 0; i < N_GAME_GROUP3; i++) {
+        if (memcmp(gamecode, g_game_group3[i], 10) == 0) {
+            g_game_group = 3;
+            return 0;
+        }
+    }
+
+    return 0;
+}
+
 int isoSwapUmdFile(const char *new_file_path, char *previous, SceSize previous_size) {
+    if (new_file_path == NULL || new_file_path[0] == '\0') {
+        return SCE_EINVAL;
+    }
+
+    u32 k1 = pspSdkSetK1(0);
     char old_path[MAX_ISO_PATH_SIZE] = {0};
     memcpy(old_path, g_iso_fn, MAX_ISO_PATH_SIZE);
 
     int was_active = (sceUmdGetDriveStat() & PSP_UMD_READY) != 0;
 
-    // 1) Eject. sceUmdDeactivate is what fires the UMD callback the XMB listens
-    // to, so the Game column knows the disc is gone.
+    // 1) Eject: deactivate disc0: and notify listeners that the disc is gone.
+    int unassign_res = -1;
     if (was_active) {
-        sceUmdDeactivate(1, "disc0:");
+        unassign_res = sceUmdDeactivate(1, "disc0:");
     }
     sceUmdSetDriveStatus(PSP_UMD_NOT_PRESENT | PSP_UMD_CHANGED);
     sceKernelDelayThread(150000);
 
-    // 2) Tear down the old ISO state. Close the FD and drop the mounts so no
-    // stale ISOFileSystem/ISOBlockSystem survives.
-    iso_close();            // or your driver's equivalent close
+    if (unassign_res < 0 || HasInsertEjectCallback()) {
+        sceIoUnassign("disc0:");
+    }
+
+    int still_mounted = HasInsertEjectCallback();
+
+    // 2) Tear down old ISO state under the UMD semaphore.
+    int locked = (g_umd_sema >= 0 && sceKernelWaitSema(g_umd_sema, 1, NULL) >= 0);
+
+    iso_close();
+
+    if (locked) {
+        sceKernelSignalSema(g_umd_sema, 1);
+        locked = 0;
+    }
+
     sceKernelDelayThread(50000);
 
-    // 3) Point the driver at the new file and open it.
+    // 3) Point the driver at the new file, open it, and refresh the cached PVD.
+    locked = (g_umd_sema >= 0 && sceKernelWaitSema(g_umd_sema, 1, NULL) >= 0);
+
     isoSetUmdFile(new_file_path);
     int res = iso_open();
-    sceKernelDelayThread(20000);
+    if (res >= 0) {
+        g_head_pos = 0;
+        g_cur_offset = 0;
+        g_last_read_offset = 0;
+        res = umd_read_pvd();
+    }
 
     if (res < 0) {
-        // reset and reopen previous filepath
+        // Reset and reopen previous filepath
+        iso_close();
         isoSetUmdFile(old_path);
-        iso_open();
-        sceIoLseek32(g_iso_fd, 0, PSP_SEEK_SET);
+        if (iso_open() >= 0) {
+            g_head_pos = 0;
+            g_cur_offset = 0;
+            g_last_read_offset = 0;
+            umd_read_pvd();
+            sceIoLseek32(g_iso_fd, 0, PSP_SEEK_SET);
+        }
+
+        if (locked) {
+            sceKernelSignalSema(g_umd_sema, 1);
+        }
 
         if (was_active) {
+            if (still_mounted) {
+                NotifyInsertEjectCallback(1);
+            }
             sceUmdActivate(1, "disc0:");
         }
         sceKernelDelayThread(20000);
         sceUmdSetDriveStatus(PSP_UMD_PRESENT | PSP_UMD_INITED | PSP_UMD_READY);
         logmsg("[ERROR]: %s: Failed to swap UMD file: %s: 0x%08X\n", __func__, new_file_path, res);
 
+        pspSdkSetK1(k1);
         return res;
     }
 
     sceIoLseek32(g_iso_fd, 0, PSP_SEEK_SET);
+
+    if (locked) {
+        sceKernelSignalSema(g_umd_sema, 1);
+    }
+
+    sceKernelDelayThread(20000);
+
+    if (still_mounted) {
+        NotifyInsertEjectCallback(1);
+    }
 
     res = sceUmdActivate(1, "disc0:");
     if (res < 0) {
@@ -166,11 +260,11 @@ int isoSwapUmdFile(const char *new_file_path, char *previous, SceSize previous_s
     }
 
     logmsg("[INFO]: %s: UMD file swapped from `%s` to `%s`\n", __func__, old_path, new_file_path);
+    pspSdkSetK1(k1);
     return 0;
 }
 
 static int umd_init(PspIoDrvArg *arg) {
-    int i;
     logmsg4("[INFO]: %s: start.\n", __func__);
 
     g_umdpvd = (u8 *)oe_malloc(SECTOR_SIZE);
@@ -193,38 +287,7 @@ static int umd_init(PspIoDrvArg *arg) {
 
     memset(&g_descriptors, 0, sizeof(g_descriptors));
 
-    g_read_arg.offset = 0x10 * SECTOR_SIZE;
-    g_read_arg.address = g_umdpvd;
-    g_read_arg.size = SECTOR_SIZE;
-
-    iso_read(&g_read_arg);
-
-    char *gamecode = (char *)g_umdpvd + 0x373;
-
-    for (i = 0; i < N_GAME_GROUP1; i++) {
-        if (memcmp(gamecode, g_game_group1[i], 10) == 0) {
-            g_game_group = 1;
-            break;
-        }
-    }
-
-    if (g_game_group == 0) {
-        for (i = 0; i < N_GAME_GROUP2; i++) {
-            if (memcmp(gamecode, g_game_group2[i], 10) == 0) {
-                g_game_group = 2;
-                break;
-            }
-        }
-    }
-
-    if (g_game_group == 0) {
-        for (i = 0; i < N_GAME_GROUP3; i++) {
-            if (memcmp(gamecode, g_game_group3[i], 10) == 0) {
-                g_game_group = 3;
-                break;
-            }
-        }
-    }
+    umd_read_pvd();
 
     logmsg4("[INFO]: %s: end.\n", __func__);
     return 0;

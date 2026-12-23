@@ -177,8 +177,7 @@ static int read_raw_data(void *arg, u8 *addr, u32 size, u32 offset) {
         int reopen_res = reopen_raw_iso_file();
         if (reopen_res < 0) {
             logmsg(
-                "[ERROR]: %s: %s reopen retry %d error 0x%08X\n", __func__, g_iso_fn, i,
-                reopen_res
+                "[ERROR]: %s: %s reopen retry %d error 0x%08X\n", __func__, g_iso_fn, i, reopen_res
             );
         }
 
