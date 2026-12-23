@@ -35,6 +35,9 @@
 #include <adrenaline_log.h>
 
 #include "inferno.h"
+#ifdef ADRENALINE_CHD
+#include <libchd.h>
+#endif
 
 /*
     UMD access RAW routine
@@ -72,6 +75,7 @@ struct IoIoctlSeekCmd {
 };
 
 SceUID g_umd9660_sema_id = -1;
+SceUID g_mount_thid = -1;
 
 static struct IsoOpenSlot g_open_slot[MAX_FILES_NR];
 
@@ -104,7 +108,13 @@ int isoReadPrimaryVolumeDescriptor() {
         .size = ISO_SECTOR_SIZE,
     };
 
-    int ret = sceKernelExtendKernelStack(0x2000, (void *)iso_read, &read_arg);
+    int stack_size = 0x2000;
+#ifdef ADRENALINE_CHD
+    if (chd_is_path(g_iso_fn)) {
+        stack_size = 0x4000;
+    }
+#endif
+    int ret = sceKernelExtendKernelStack(stack_size, (void *)iso_read, &read_arg);
     if (ret != ISO_SECTOR_SIZE) {
         logmsg("[ERROR]: %s: Failed to read Primary Volume Descriptor: 0x%08X\n", __func__, ret);
         return (ret < 0) ? ret : SCE_EIO;
@@ -142,9 +152,24 @@ void isoResetReadPos(void) {
 }
 
 int inferno_mount(SceSize args, void *arg) {
-    while (0 == g_iso_opened) {
-        iso_open();
-        sceKernelDelayThread(20000);
+    int retries = 0;
+
+    while (0 == g_iso_opened && retries < 16) {
+        if (sceKernelWaitSema(g_umd9660_sema_id, 1, 0) >= 0) {
+            if (0 == g_iso_opened) {
+                iso_open();
+            }
+            sceKernelSignalSema(g_umd9660_sema_id, 1);
+        }
+        if (0 == g_iso_opened) {
+            retries++;
+            sceKernelDelayThread(20000);
+        }
+    }
+
+    if (!g_iso_opened) {
+        sceKernelExitDeleteThread(0);
+        return 0;
     }
 
     isoReadPrimaryVolumeDescriptor();
@@ -176,12 +201,13 @@ static int IoInit(PspIoDrvArg *arg) {
 
     memset(g_open_slot, 0, sizeof(g_open_slot));
 
-    SceUID thid = sceKernelCreateThread("infernoMount", &inferno_mount, 0x18, 0x800, 0, NULL);
+    SceUID thid = sceKernelCreateThread("infernoMount", &inferno_mount, 0x18, 0x1000, 0, NULL);
 
     if (thid < 0) {
         return thid;
     }
 
+    g_mount_thid = thid;
     sceKernelStartThread(thid, 0, NULL);
 
     return 0;
@@ -191,20 +217,26 @@ static int IoExit(PspIoDrvArg *arg) {
     SceUInt timeout = 500000;
 
     sceKernelWaitSema(g_umd9660_sema_id, 1, &timeout);
+    iso_close();
     SAFE_FREE(g_sector_buf);
     sceKernelDeleteSema(g_umd9660_sema_id);
     g_umd9660_sema_id = -1;
+    g_mount_thid = -1;
 
     return 0;
 }
 
 static int IoOpen(PspIoDrvFileArg *arg, char *file, int flags, SceMode mode) {
-    int ret;
+    int ret = sceKernelWaitSema(g_umd9660_sema_id, 1, NULL);
+
+    if (ret < 0) {
+        return -1;
+    }
 
     int i = 0;
     do {
         i++;
-        ret = sceIoLseek32(g_iso_fd, 0, PSP_SEEK_SET);
+        ret = iso_is_alive() ? 0 : -1;
 
         if (ret >= 0) {
             i = 0;
@@ -215,14 +247,9 @@ static int IoOpen(PspIoDrvFileArg *arg, char *file, int flags, SceMode mode) {
     } while (i < 16);
 
     if (i == 16) {
+        sceKernelSignalSema(g_umd9660_sema_id, 1);
         ret = SCE_ENODEV;
         goto exit;
-    }
-
-    ret = sceKernelWaitSema(g_umd9660_sema_id, 1, NULL);
-
-    if (ret < 0) {
-        return -1;
     }
 
     for (i = 0; i < NELEMS(g_open_slot); ++i) {

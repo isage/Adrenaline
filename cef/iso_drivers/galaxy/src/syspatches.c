@@ -32,6 +32,10 @@
 
 #include "../bits/iso_common.h"
 #include "galaxy.h"
+#ifdef ADRENALINE_CHD
+#include <libchd.h>
+#define GALAXY_CHD_DUMMY_FD 0x7FFFFFFF
+#endif
 
 void sceUmdSetDriveStatus(int status);
 
@@ -89,7 +93,13 @@ static int open_iso(void) {
     }
 
     // Update NP9660 File Descriptor Variable
-    VWRITE32(g_sceNp9660_driver_text_addr + NP9660_ISO_FD, g_iso_fd);
+    int np9660_fd = g_iso_fd;
+#ifdef ADRENALINE_CHD
+    if (iso_is_chd_open()) {
+        np9660_fd = GALAXY_CHD_DUMMY_FD;
+    }
+#endif
+    VWRITE32(g_sceNp9660_driver_text_addr + NP9660_ISO_FD, np9660_fd);
 
     return 0;
 }
@@ -113,7 +123,13 @@ int isoReadUmdFile(u32 sector, void *buffer, u32 size) {
     args.address = buffer;
     args.size = size;
 
-    int res = sceKernelExtendKernelStack(0x2000, (void *)iso_read, &args);
+    int stack_size = 0x2000;
+#ifdef ADRENALINE_CHD
+    if (chd_is_path(g_iso_fn)) {
+        stack_size = 0x4000;
+    }
+#endif
+    int res = sceKernelExtendKernelStack(stack_size, (void *)iso_read, &args);
 
     if (g_umd_seek) {
         // simulate seek time
@@ -199,7 +215,9 @@ int isoSwapUmdFile(const char *new_file_path, char *previous, SceSize previous_s
         isoSetUmdFile(old_path);
         if (open_iso() >= 0) {
             update_np9660_sectors();
-            sceIoLseek32(g_iso_fd, 0, PSP_SEEK_SET);
+            if (g_iso_fd >= 0) {
+                sceIoLseek32(g_iso_fd, 0, PSP_SEEK_SET);
+            }
         }
 
         if (was_active) {
@@ -214,7 +232,9 @@ int isoSwapUmdFile(const char *new_file_path, char *previous, SceSize previous_s
     }
 
     update_np9660_sectors();
-    sceIoLseek32(g_iso_fd, 0, PSP_SEEK_SET);
+    if (g_iso_fd >= 0) {
+        sceIoLseek32(g_iso_fd, 0, PSP_SEEK_SET);
+    }
 
     res = sceUmdActivate(1, "disc0:");
     if (res < 0) {
@@ -239,9 +259,18 @@ int isoSwapUmdFile(const char *new_file_path, char *previous, SceSize previous_s
 ////////////////////////////////////////////////////////////////////////////////
 
 int sceIoClosePatched(int fd) {
+#ifdef ADRENALINE_CHD
+    if (fd == GALAXY_CHD_DUMMY_FD) {
+        if (g_sceNp9660_driver_text_addr != 0) {
+            VWRITE32(g_sceNp9660_driver_text_addr + NP9660_ISO_FD, -1);
+            sctrlFlushCache();
+        }
+        return 0;
+    }
+#endif
     int res = sceIoClose(fd);
 
-    if (fd == g_iso_fd) {
+    if (g_iso_fd >= 0 && fd == g_iso_fd) {
         g_iso_fd = -1;
 
         // Remove File Descriptor

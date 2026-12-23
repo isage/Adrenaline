@@ -114,6 +114,10 @@ add_executable(adrenaline_user
 add_dependencies(adrenaline_user libvita2dfbo)
 add_dependencies(adrenaline_user vitashadercollection)
 
+if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/flash0/kd/libchd.prx")
+  target_compile_definitions(adrenaline_user PRIVATE HAS_LIBCHD_PRX)
+endif()
+
 target_include_directories(adrenaline_user PRIVATE ${CMAKE_CURRENT_BINARY_DIR}/libvita2dfbo/libvita2d/include)
 target_include_directories(adrenaline_user PRIVATE ${CMAKE_CURRENT_BINARY_DIR}/vitashadercollection/includes)
 target_link_directories(adrenaline_user PRIVATE ${CMAKE_BINARY_DIR}/kernel)

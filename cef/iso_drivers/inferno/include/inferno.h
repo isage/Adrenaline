@@ -42,6 +42,7 @@ extern int g_game_fix_type;
 extern SceUID g_drive_status_evf;
 extern void *g_sector_buf;
 extern SceUID g_umd9660_sema_id;
+extern SceUID g_mount_thid;
 extern int g_disc_type;
 extern u8 g_umd_seek;
 extern u8 g_umd_speed;

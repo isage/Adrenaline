@@ -33,7 +33,7 @@
 #include "externs.h"
 
 static char *g_blacklist[] = {
-    "iso", "seplugins", "isocache", "irshell", ".cso", ".dax", ".jso", ".zso",
+    "iso", "seplugins", "isocache", "irshell", ".cso", ".dax", ".jso", ".zso", ".chd",
 };
 
 ////////////////////////////////////////////////////////////////////////////////

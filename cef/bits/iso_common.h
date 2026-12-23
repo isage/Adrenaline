@@ -43,6 +43,10 @@ extern char *g_sector_buffer;
 int iso_read(IoReadArg *args);
 int iso_open(void);
 void iso_close(void);
+int iso_is_alive(void);
+#ifdef ADRENALINE_CHD
+int iso_is_chd_open(void);
+#endif
 
 int isoGetTitleId(char title_id[10]);
 int isoSetUmdFile(const char *path);

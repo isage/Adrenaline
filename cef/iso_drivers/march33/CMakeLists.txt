@@ -1,3 +1,11 @@
+set(MARCH33_CHD_STUBS)
+set(MARCH33_CHD_DEFS)
+
+if(ENABLE_CHD)
+  list(APPEND MARCH33_CHD_STUBS libchd_stub)
+  list(APPEND MARCH33_CHD_DEFS ADRENALINE_CHD)
+endif()
+
 add_cef_prx(march33
   SRC_FILES
     src/main.c
@@ -21,6 +29,11 @@ add_cef_prx(march33
     pspthreadman_kernel
     pspsystemctrl_kernel
     pspstdio_kernel
+    ${MARCH33_CHD_STUBS}
 )
+
+if(ENABLE_CHD)
+  target_compile_definitions(march33 PRIVATE ${MARCH33_CHD_DEFS})
+endif()
 
 copy_prx_flash0(march33 March33Driver)

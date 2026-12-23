@@ -34,6 +34,9 @@
 INCLUDE_EXTERN_RESOURCE(kd_galaxy_prx);
 INCLUDE_EXTERN_RESOURCE(kd_inferno_prx);
 INCLUDE_EXTERN_RESOURCE(kd_kermit_idstorage_prx);
+#ifdef HAS_LIBCHD_PRX
+INCLUDE_EXTERN_RESOURCE(kd_libchd_prx);
+#endif
 INCLUDE_EXTERN_RESOURCE(kd_libpsardumper_prx);
 INCLUDE_EXTERN_RESOURCE(kd_march33_prx);
 INCLUDE_EXTERN_RESOURCE(kd_minimal_edition_prx);
@@ -63,6 +66,9 @@ static const ScePspemuFlash0Package custom_package[] = {
     FLASH0_FILE("/kd/galaxy.prx", kd_galaxy_prx),
     FLASH0_FILE("/kd/inferno.prx", kd_inferno_prx),
     FLASH0_FILE("/kd/kermit_idstorage.prx", kd_kermit_idstorage_prx),
+#ifdef HAS_LIBCHD_PRX
+    FLASH0_FILE("/kd/libchd.prx", kd_libchd_prx),
+#endif
     FLASH0_FILE("/kd/libpsardumper.prx", kd_libpsardumper_prx),
     FLASH0_FILE("/kd/march33.prx", kd_march33_prx),
     FLASH0_FILE("/kd/minimal_edition.prx", kd_minimal_edition_prx),

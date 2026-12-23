@@ -31,6 +31,7 @@
 #include <adrenaline_log.h>
 
 #include "isofs_driver/isofs_driver.h"
+#include "isofs_driver/umd9660_driver.h"
 
 #include "externs.h"
 
@@ -160,6 +161,7 @@ int vshDetectDiscType(const char *path) {
 
     if (isofs_init() < 0) {
         isofs_exit();
+        VshCtrlCloseUmdHandle();
         pspSdkSetK1(k1);
         return res;
     }
@@ -184,6 +186,7 @@ int vshDetectDiscType(const char *path) {
     }
 
     isofs_exit();
+    VshCtrlCloseUmdHandle();
     pspSdkSetK1(k1);
     return res;
 }

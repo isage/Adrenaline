@@ -41,7 +41,7 @@
 
 static VirtualPbp *g_vpbps;
 static InternalState *g_states;
-static SceUID g_vpsema;
+static SceUID g_vpsema = -1;
 static int g_index;
 
 // TODO: rewrite using virtualsfo?
@@ -107,8 +107,21 @@ int virtualpbp_exit() {
     oe_free(g_vpbps);
     oe_free(g_states);
     sceKernelDeleteSema(g_vpsema);
+    g_vpsema = -1;
 
     return 0;
+}
+
+void virtualpbp_lock(void) {
+    if (g_vpsema >= 0) {
+        sceKernelWaitSema(g_vpsema, 1, NULL);
+    }
+}
+
+void virtualpbp_unlock(void) {
+    if (g_vpsema >= 0) {
+        sceKernelSignalSema(g_vpsema, 1);
+    }
 }
 
 int virtualpbp_reset() {
