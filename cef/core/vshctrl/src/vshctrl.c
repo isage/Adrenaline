@@ -253,13 +253,19 @@ int vctrlMountIso(const char *path) {
         int res = findSwapIsoFunction();
     }
 
+    sctrlSESetDiscType(type);
     if (_isoSwapUmdFile != NULL) {
-        _isoSwapUmdFile(path, NULL, 0);
+        int res = _isoSwapUmdFile(path, NULL, 0);
+
+        if (res >= 0) {
+            strncpy(g_mounted_iso, path, 63);
+            g_mounted_iso[63] = '\0';
+            g_has_umd_iso = 1;
+        }
         pspSdkSetK1(k1);
         return 1;
     } else {
         sctrlSESetUmdFile(path);
-        sctrlSESetDiscType(type);
         sctrlSESetBootConfFileIndex(BOOT_MODE_VSHUMD);
         sctrlKernelExitVSH(NULL);
         pspSdkSetK1(k1);
