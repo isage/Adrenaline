@@ -35,23 +35,6 @@ static char *isovideo_dir = "ms0:/ISO/VIDEO";
 static const char *video_icon_path = "/UMD_VIDEO/ICON0.PNG";
 static const char *music_icon_path = "/UMD_AUDIO/ICON0.PNG"; // does this even exist?
 
-static const char *g_iso_modules[] = {
-    "EPI-InfernoDriver", "EPI-March33Driver", "EPI-MEisoDriver", "EPI-GalaxyController"
-};
-// static int (*_isoSwapUmdFile)(const char *new_file_path, char *previous, SceSize previous_size) =
-// NULL; static int findSwapIsoFunction() {
-
-//     for (int i = 0; i < 4; i++) {
-//         _isoSwapUmdFile =
-//             (void *)sctrlHENFindFunction(g_iso_modules[i], "isoCtrl_driver", 0xBBF7527A);
-
-//         if (_isoSwapUmdFile != NULL) {
-//             return 1;
-//         }
-//     }
-
-//     return 0;
-// }
 
 // Mount an ISO on XMB (reboots the system with ISO driver instead of UMD)
 static void launch_umdvideo_mount(const char *path) {
@@ -61,19 +44,7 @@ static void launch_umdvideo_mount(const char *path) {
         return;
     }
 
-    // TODO: DONT REMOVE: WIP
-    // if (_isoSwapUmdFile == NULL) {
-    //     int res = findSwapIsoFunction();
-    // }
-
-    // if (_isoSwapUmdFile != NULL) {
-    //     _isoSwapUmdFile(path, NULL, 0);
-    // } else {
-    // sctrlSESetUmdFile(path);
-    // sctrlSESetDiscType(type);
-    // sctrlSESetBootConfFileIndex(BOOT_MODE_VSHUMD);
-    // sctrlKernelExitVSH(NULL);
-    // }
+    sctrlSESetDiscType(type);
 }
 
 // Get icon0.png size in a Video ISO
