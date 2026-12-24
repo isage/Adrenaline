@@ -169,6 +169,7 @@ static int SaveCache(int is_ef) {
             SceIoStat stat;
             memset(&stat, 0, sizeof(stat));
             if (sceIoGetstat(g_cache[i].isofile, &stat) < 0) {
+                virtualpbp_remove_chd_cache(g_cache[i].isofile);
                 g_cachechanged = 1;
                 memset(&g_cache[i], 0, sizeof(VirtualPbp));
             }
