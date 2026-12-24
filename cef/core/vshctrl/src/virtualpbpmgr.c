@@ -31,6 +31,10 @@
 
 #include <adrenaline_log.h>
 
+#ifdef ADRENALINE_CHD
+#include <libchd.h>
+#endif
+
 #include "isofs_driver/isofs_driver.h"
 #include "isofs_driver/umd9660_driver.h"
 #include "virtualpbpmgr.h"
@@ -43,6 +47,241 @@ static VirtualPbp *g_vpbps;
 static InternalState *g_states;
 static SceUID g_vpsema = -1;
 static int g_index;
+
+#ifdef ADRENALINE_CHD
+#define CHD_XMB_CACHE_MAGIC   0x43484458u /* 'CHDX' */
+#define CHD_XMB_CACHE_VERSION 1u
+#define CHD_XMB_ASSET_COUNT   5
+#define CHD_XMB_COPY_BUF_SIZE 4096
+
+enum {
+    CHD_XMB_ASSET_ICON0 = 0,
+    CHD_XMB_ASSET_ICON1 = 1,
+    CHD_XMB_ASSET_PIC0  = 2,
+    CHD_XMB_ASSET_PIC1  = 3,
+    CHD_XMB_ASSET_SND0  = 4,
+};
+
+static const u32 g_chd_xmb_asset_max[CHD_XMB_ASSET_COUNT] = {
+    256 * 1024,  /* ICON0.PNG */
+    1024 * 1024, /* ICON1.PMF */
+    512 * 1024,  /* PIC0.PNG */
+    512 * 1024,  /* PIC1.PNG */
+    1024 * 1024, /* SND0.AT3 */
+};
+
+typedef struct {
+    u32 magic;
+    u32 version;
+    ScePspDateTime mtime;
+    u32 path_hash;
+    u32 path_len;
+    u32 orig_size[CHD_XMB_ASSET_COUNT];
+    u32 cached_offset[CHD_XMB_ASSET_COUNT];
+    u32 cached_size[CHD_XMB_ASSET_COUNT];
+} ChdXmbCacheHeader;
+
+static u32 chd_xmb_hash_path(const char *path) {
+    u32 h = 2166136261u;
+    while (*path) {
+        h ^= (u8)*path++;
+        h *= 16777619u;
+    }
+    return h;
+}
+
+static void chd_xmb_cache_ensure_dir(const char *isofile) {
+    if (strncmp(isofile, "ef0:", 4) == 0) {
+        sceIoMkdir("ef0:/PSP", 0777);
+        sceIoMkdir("ef0:/PSP/SYSTEM", 0777);
+        sceIoMkdir("ef0:/PSP/SYSTEM/chdcache", 0777);
+    } else {
+        sceIoMkdir("ms0:/PSP", 0777);
+        sceIoMkdir("ms0:/PSP/SYSTEM", 0777);
+        sceIoMkdir("ms0:/PSP/SYSTEM/chdcache", 0777);
+    }
+}
+
+static void chd_xmb_cache_path(const char *isofile, char *out, size_t out_sz) {
+    const char *base = (strncmp(isofile, "ef0:", 4) == 0)
+                           ? "ef0:/PSP/SYSTEM/chdcache"
+                           : "ms0:/PSP/SYSTEM/chdcache";
+    snprintf(out, out_sz, "%s/%08X.bin", base, (unsigned int)chd_xmb_hash_path(isofile));
+}
+
+void virtualpbp_remove_chd_cache(const char *isofile) {
+    if (!isofile || !chd_is_path(isofile)) {
+        return;
+    }
+
+    char cache_path[80];
+    chd_xmb_cache_path(isofile, cache_path, sizeof(cache_path));
+    sceIoRemove(cache_path);
+}
+
+/* Precondition: isofs_init() or isofs_fastinit() is active for pbp->isofile. */
+static int chd_xmb_cache_build(const VirtualPbp *pbp) {
+    if (!pbp || !chd_is_path(pbp->isofile)) {
+        return -1;
+    }
+
+    int lbas[CHD_XMB_ASSET_COUNT] = {
+        pbp->i0png_lba, pbp->i1pmf_lba, pbp->p0png_lba, pbp->p1png_lba, pbp->s0at3_lba
+    };
+    int sizes[CHD_XMB_ASSET_COUNT] = {
+        pbp->i0png_size, pbp->i1pmf_size, pbp->p0png_size, pbp->p1png_size, pbp->s0at3_size
+    };
+
+    u8 *buf = (u8 *)oe_malloc(CHD_XMB_COPY_BUF_SIZE);
+    if (!buf) {
+        return -1;
+    }
+
+    char cache_path[80];
+    chd_xmb_cache_ensure_dir(pbp->isofile);
+    chd_xmb_cache_path(pbp->isofile, cache_path, sizeof(cache_path));
+
+    SceUID cfd = sceIoOpen(cache_path, PSP_O_WRONLY | PSP_O_CREAT | PSP_O_TRUNC, 0777);
+    if (cfd < 0) {
+        oe_free(buf);
+        return -1;
+    }
+
+    ChdXmbCacheHeader hdr;
+    memset(&hdr, 0, sizeof(hdr));
+    /* Write placeholder header (magic == 0) so interrupted writes are rejected. */
+    if (sceIoWrite(cfd, &hdr, sizeof(hdr)) != (int)sizeof(hdr)) {
+        sceIoClose(cfd);
+        sceIoRemove(cache_path);
+        oe_free(buf);
+        return -1;
+    }
+
+    hdr.version = CHD_XMB_CACHE_VERSION;
+    memcpy(&hdr.mtime, &pbp->mtime, sizeof(ScePspDateTime));
+    hdr.path_hash = chd_xmb_hash_path(pbp->isofile);
+    hdr.path_len = (u32)strlen(pbp->isofile);
+
+    u32 cur_off = (u32)sizeof(hdr);
+    for (int k = 0; k < CHD_XMB_ASSET_COUNT; k++) {
+        hdr.orig_size[k] = (sizes[k] > 0) ? (u32)sizes[k] : 0;
+
+        if (sizes[k] <= 0 || lbas[k] < 0 || (u32)sizes[k] > g_chd_xmb_asset_max[k]) {
+            continue;
+        }
+
+        char lbn_path[40];
+        snprintf(lbn_path, sizeof(lbn_path), "/sce_lbn0x%x_size0x%x", lbas[k], sizes[k]);
+
+        SceUID fp = isofs_open(lbn_path, PSP_O_RDONLY, 0);
+        if (fp < 0) {
+            sceIoClose(cfd);
+            sceIoRemove(cache_path);
+            oe_free(buf);
+            return -1;
+        }
+
+        int rem = sizes[k];
+        while (rem > 0) {
+            int chunk = (rem > CHD_XMB_COPY_BUF_SIZE) ? CHD_XMB_COPY_BUF_SIZE : rem;
+            int got = isofs_read_exact(fp, buf, (u32)chunk);
+            if (got != chunk || sceIoWrite(cfd, buf, chunk) != chunk) {
+                isofs_close(fp);
+                sceIoClose(cfd);
+                sceIoRemove(cache_path);
+                oe_free(buf);
+                return -1;
+            }
+            rem -= chunk;
+        }
+
+        isofs_close(fp);
+        hdr.cached_offset[k] = cur_off;
+        hdr.cached_size[k] = (u32)sizes[k];
+        cur_off += (u32)sizes[k];
+    }
+
+    /* Commit header atomically with magic once all payloads are written. */
+    hdr.magic = CHD_XMB_CACHE_MAGIC;
+    if (sceIoLseek32(cfd, 0, PSP_SEEK_SET) != 0
+        || sceIoWrite(cfd, &hdr, sizeof(hdr)) != (int)sizeof(hdr)) {
+        sceIoClose(cfd);
+        sceIoRemove(cache_path);
+        oe_free(buf);
+        return -1;
+    }
+
+    sceIoClose(cfd);
+    oe_free(buf);
+    logmsg3("[INFO]: %s: cached XMB assets for `%s` (%u bytes)\n", __func__, pbp->isofile, cur_off);
+    return 0;
+}
+
+/* Returns 1 on hit, 0 if cache is missing/stale/corrupt, -1 if valid cache omits this asset. */
+static int chd_xmb_cache_read(const VirtualPbp *pbp, int asset_idx, int base, void *dst, int n) {
+    if (!pbp || asset_idx < 0 || asset_idx >= CHD_XMB_ASSET_COUNT || base < 0 || n <= 0) {
+        return -1;
+    }
+
+    char cache_path[80];
+    chd_xmb_cache_path(pbp->isofile, cache_path, sizeof(cache_path));
+
+    SceUID cfd = sceIoOpen(cache_path, PSP_O_RDONLY, 0);
+    if (cfd < 0) {
+        return 0;
+    }
+
+    ChdXmbCacheHeader hdr;
+    if (sceIoRead(cfd, &hdr, sizeof(hdr)) != (int)sizeof(hdr)) {
+        sceIoClose(cfd);
+        return 0;
+    }
+
+    if (hdr.magic != CHD_XMB_CACHE_MAGIC || hdr.version != CHD_XMB_CACHE_VERSION
+        || hdr.path_hash != chd_xmb_hash_path(pbp->isofile)
+        || hdr.path_len != (u32)strlen(pbp->isofile)
+        || memcmp(&hdr.mtime, &pbp->mtime, sizeof(ScePspDateTime)) != 0
+        || hdr.orig_size[CHD_XMB_ASSET_ICON0] != (u32)((pbp->i0png_size > 0) ? pbp->i0png_size : 0)
+        || hdr.orig_size[CHD_XMB_ASSET_ICON1] != (u32)((pbp->i1pmf_size > 0) ? pbp->i1pmf_size : 0)
+        || hdr.orig_size[CHD_XMB_ASSET_PIC0] != (u32)((pbp->p0png_size > 0) ? pbp->p0png_size : 0)
+        || hdr.orig_size[CHD_XMB_ASSET_PIC1] != (u32)((pbp->p1png_size > 0) ? pbp->p1png_size : 0)
+        || hdr.orig_size[CHD_XMB_ASSET_SND0] != (u32)((pbp->s0at3_size > 0) ? pbp->s0at3_size : 0)) {
+        sceIoClose(cfd);
+        return 0;
+    }
+
+    if (hdr.cached_size[asset_idx] == 0 || hdr.cached_offset[asset_idx] < sizeof(hdr)
+        || (u32)base + (u32)n > hdr.cached_size[asset_idx]) {
+        sceIoClose(cfd);
+        return -1;
+    }
+
+    u32 file_off = hdr.cached_offset[asset_idx] + (u32)base;
+    if (sceIoLseek32(cfd, (int)file_off, PSP_SEEK_SET) != (int)file_off) {
+        sceIoClose(cfd);
+        return 0;
+    }
+
+    u8 *out = (u8 *)dst;
+    int rem = n;
+    while (rem > 0) {
+        int r = sceIoRead(cfd, out, rem);
+        if (r <= 0) {
+            sceIoClose(cfd);
+            return 0;
+        }
+        out += r;
+        rem -= r;
+    }
+
+    sceIoClose(cfd);
+    return 1;
+}
+#else
+void virtualpbp_remove_chd_cache(const char *isofile) {
+    (void)isofile;
+}
+#endif
 
 // TODO: rewrite using virtualsfo?
 void GetSFOInfo(
@@ -212,7 +451,21 @@ int virtualpbp_add(char *isofile, ScePspDateTime *mtime, VirtualPbp *res) {
         &arg, "/PSP_GAME/SND0.AT3", &g_vpbps[g_index].s0at3_lba, &g_vpbps[g_index].s0at3_size
     );
 
+    memcpy(&g_vpbps[g_index].mtime, mtime, sizeof(ScePspDateTime));
+
+#ifdef ADRENALINE_CHD
+    if (chd_is_path(g_vpbps[g_index].isofile)) {
+        chd_xmb_cache_build(&g_vpbps[g_index]);
+    }
+#endif
+
     isofs_exit();
+
+#ifdef ADRENALINE_CHD
+    if (chd_is_path(g_vpbps[g_index].isofile)) {
+        VshCtrlCloseUmdHandle();
+    }
+#endif
 
     g_vpbps[g_index].header[0] = 0x50425000;
     g_vpbps[g_index].header[1] = 0x10000;
@@ -244,8 +497,6 @@ int virtualpbp_add(char *isofile, ScePspDateTime *mtime, VirtualPbp *res) {
     g_vpbps[g_index].header[9] = offset; // DATA.PSAR
 
     g_vpbps[g_index].filesize = offset;
-
-    memcpy(&g_vpbps[g_index].mtime, mtime, sizeof(ScePspDateTime));
 
     if (res) {
         memcpy(res, &g_vpbps[g_index], sizeof(VirtualPbp));
@@ -303,6 +554,62 @@ int virtualpbp_close(SceUID fd) {
     return 0;
 }
 
+static void virtualpbp_read_asset(
+    int fd, int asset_idx, int lba, int asset_size, int base, void *dst, int n, int *isofs_ready
+) {
+    if (n <= 0) {
+        return;
+    }
+
+#ifdef ADRENALINE_CHD
+    if (chd_is_path(g_vpbps[fd].isofile) && !g_states[fd].chd_cache_failed) {
+        int hit = chd_xmb_cache_read(&g_vpbps[fd], asset_idx, base, dst, n);
+        if (hit == 1) {
+            return;
+        }
+        if (hit == 0) {
+            if (!(*isofs_ready)) {
+                VshCtrlSetUmdFile(g_vpbps[fd].isofile);
+                if (isofs_fastinit() == 0) {
+                    *isofs_ready = 1;
+                }
+            }
+            if (*isofs_ready) {
+                int built = chd_xmb_cache_build(&g_vpbps[fd]);
+                isofs_exit();
+                VshCtrlCloseUmdHandle();
+                *isofs_ready = 0;
+
+                if (built == 0 && chd_xmb_cache_read(&g_vpbps[fd], asset_idx, base, dst, n) == 1) {
+                    return;
+                }
+            }
+            g_states[fd].chd_cache_failed = 1;
+        }
+    }
+#else
+    (void)asset_idx;
+#endif
+
+    if (!(*isofs_ready)) {
+        VshCtrlSetUmdFile(g_vpbps[fd].isofile);
+        if (isofs_fastinit() < 0) {
+            return;
+        }
+        *isofs_ready = 1;
+    }
+
+    char filename[40];
+    snprintf(filename, sizeof(filename), "/sce_lbn0x%x_size0x%x", lba, asset_size);
+
+    SceUID fp = isofs_open(filename, PSP_O_RDONLY, 0);
+    if (fp >= 0) {
+        isofs_lseek(fp, base, PSP_SEEK_SET);
+        isofs_read(fp, dst, n);
+        isofs_close(fp);
+    }
+}
+
 int virtualpbp_read(SceUID fd, void *data, SceSize size) {
     sceKernelWaitSema(g_vpsema, 1, NULL);
 
@@ -313,21 +620,20 @@ int virtualpbp_read(SceUID fd, void *data, SceSize size) {
         return -1;
     }
 
-    VshCtrlSetUmdFile(g_vpbps[fd].isofile);
-    isofs_fastinit();
-
-    PspIoDrvFileArg arg;
     int remaining;
     int n, read, base;
+    int isofs_ready = 0;
     void *p;
-    char filename[32];
 
-    memset(&arg, 0, sizeof(PspIoDrvFileArg));
     remaining = size;
     read = 0;
     p = data;
 
     while (remaining > 0) {
+        if (g_vpbps[fd].filepointer < 0 || g_vpbps[fd].filepointer >= g_vpbps[fd].filesize) {
+            break;
+        }
+
         if (g_vpbps[fd].filepointer >= 0 && g_vpbps[fd].filepointer < 0x28) {
             u8 *header = (u8 *)&g_vpbps[fd].header;
 
@@ -343,31 +649,8 @@ int virtualpbp_read(SceUID fd, void *data, SceSize size) {
             read += n;
         }
 
-        /*if ((vpbps[fd].filepointer >= vpbps[fd].header[2]) &&
-            (vpbps[fd].filepointer < vpbps[fd].header[3]))
-        {
-            base = vpbps[fd].filepointer - vpbps[fd].header[2];
-
-            n = vpbps[fd].psfo_size-(base);
-            if (remaining < n)
-            {
-                n = remaining;
-            }
-
-            sprintf(filename, "/sce_lbn0x%x_size0x%x", vpbps[fd].psfo_lba, vpbps[fd].psfo_size);
-
-            SceUID fd = isofs_open(filename, PSP_O_RDONLY, 0);
-            isofs_lseek(fd, base, PSP_SEEK_SET);
-            isofs_read(fd, p, n);
-            isofs_close(fd);
-
-            remaining -= n;
-            p += n;
-            vpbps[fd].filepointer += n;
-            read += n;
-        }*/
-
-        if ((g_vpbps[fd].filepointer >= g_vpbps[fd].header[2])
+        if (remaining > 0
+            && (g_vpbps[fd].filepointer >= g_vpbps[fd].header[2])
             && (g_vpbps[fd].filepointer < g_vpbps[fd].header[3])) {
             sfo_set_string_param("TITLE", g_vpbps[fd].sfotitle);
 
@@ -423,7 +706,8 @@ int virtualpbp_read(SceUID fd, void *data, SceSize size) {
             read += n;
         }
 
-        if ((g_vpbps[fd].filepointer >= g_vpbps[fd].header[3])
+        if (remaining > 0
+            && (g_vpbps[fd].filepointer >= g_vpbps[fd].header[3])
             && (g_vpbps[fd].filepointer < g_vpbps[fd].header[4])) {
             base = g_vpbps[fd].filepointer - g_vpbps[fd].header[3];
 
@@ -432,14 +716,9 @@ int virtualpbp_read(SceUID fd, void *data, SceSize size) {
                 n = remaining;
             }
 
-            sprintf(
-                filename, "/sce_lbn0x%x_size0x%x", g_vpbps[fd].i0png_lba, g_vpbps[fd].i0png_size
+            virtualpbp_read_asset(
+                fd, 0, g_vpbps[fd].i0png_lba, g_vpbps[fd].i0png_size, base, p, n, &isofs_ready
             );
-
-            SceUID fp = isofs_open(filename, PSP_O_RDONLY, 0);
-            isofs_lseek(fp, base, PSP_SEEK_SET);
-            isofs_read(fp, p, n);
-            isofs_close(fp);
 
             remaining -= n;
             p += n;
@@ -447,7 +726,8 @@ int virtualpbp_read(SceUID fd, void *data, SceSize size) {
             read += n;
         }
 
-        if ((g_vpbps[fd].filepointer >= g_vpbps[fd].header[4])
+        if (remaining > 0
+            && (g_vpbps[fd].filepointer >= g_vpbps[fd].header[4])
             && (g_vpbps[fd].filepointer < g_vpbps[fd].header[5])) {
             base = g_vpbps[fd].filepointer - g_vpbps[fd].header[4];
 
@@ -456,14 +736,9 @@ int virtualpbp_read(SceUID fd, void *data, SceSize size) {
                 n = remaining;
             }
 
-            sprintf(
-                filename, "/sce_lbn0x%x_size0x%x", g_vpbps[fd].i1pmf_lba, g_vpbps[fd].i1pmf_size
+            virtualpbp_read_asset(
+                fd, 1, g_vpbps[fd].i1pmf_lba, g_vpbps[fd].i1pmf_size, base, p, n, &isofs_ready
             );
-
-            SceUID fp = isofs_open(filename, PSP_O_RDONLY, 0);
-            isofs_lseek(fp, base, PSP_SEEK_SET);
-            isofs_read(fp, p, n);
-            isofs_close(fp);
 
             remaining -= n;
             p += n;
@@ -471,7 +746,8 @@ int virtualpbp_read(SceUID fd, void *data, SceSize size) {
             read += n;
         }
 
-        if ((g_vpbps[fd].filepointer >= g_vpbps[fd].header[5])
+        if (remaining > 0
+            && (g_vpbps[fd].filepointer >= g_vpbps[fd].header[5])
             && (g_vpbps[fd].filepointer < g_vpbps[fd].header[6])) {
             base = g_vpbps[fd].filepointer - g_vpbps[fd].header[5];
 
@@ -480,14 +756,9 @@ int virtualpbp_read(SceUID fd, void *data, SceSize size) {
                 n = remaining;
             }
 
-            sprintf(
-                filename, "/sce_lbn0x%x_size0x%x", g_vpbps[fd].p0png_lba, g_vpbps[fd].p0png_size
+            virtualpbp_read_asset(
+                fd, 2, g_vpbps[fd].p0png_lba, g_vpbps[fd].p0png_size, base, p, n, &isofs_ready
             );
-
-            SceUID fp = isofs_open(filename, PSP_O_RDONLY, 0);
-            isofs_lseek(fp, base, PSP_SEEK_SET);
-            isofs_read(fp, p, n);
-            isofs_close(fp);
 
             remaining -= n;
             p += n;
@@ -495,7 +766,8 @@ int virtualpbp_read(SceUID fd, void *data, SceSize size) {
             read += n;
         }
 
-        if ((g_vpbps[fd].filepointer >= g_vpbps[fd].header[6])
+        if (remaining > 0
+            && (g_vpbps[fd].filepointer >= g_vpbps[fd].header[6])
             && (g_vpbps[fd].filepointer < g_vpbps[fd].header[7])) {
             base = g_vpbps[fd].filepointer - g_vpbps[fd].header[6];
 
@@ -504,14 +776,9 @@ int virtualpbp_read(SceUID fd, void *data, SceSize size) {
                 n = remaining;
             }
 
-            sprintf(
-                filename, "/sce_lbn0x%x_size0x%x", g_vpbps[fd].p1png_lba, g_vpbps[fd].p1png_size
+            virtualpbp_read_asset(
+                fd, 3, g_vpbps[fd].p1png_lba, g_vpbps[fd].p1png_size, base, p, n, &isofs_ready
             );
-
-            SceUID fp = isofs_open(filename, PSP_O_RDONLY, 0);
-            isofs_lseek(fp, base, PSP_SEEK_SET);
-            isofs_read(fp, p, n);
-            isofs_close(fp);
 
             remaining -= n;
             p += n;
@@ -519,7 +786,8 @@ int virtualpbp_read(SceUID fd, void *data, SceSize size) {
             read += n;
         }
 
-        if ((g_vpbps[fd].filepointer >= g_vpbps[fd].header[7])
+        if (remaining > 0
+            && (g_vpbps[fd].filepointer >= g_vpbps[fd].header[7])
             && (g_vpbps[fd].filepointer < g_vpbps[fd].header[8])) {
             base = g_vpbps[fd].filepointer - g_vpbps[fd].header[7];
 
@@ -528,14 +796,9 @@ int virtualpbp_read(SceUID fd, void *data, SceSize size) {
                 n = remaining;
             }
 
-            sprintf(
-                filename, "/sce_lbn0x%x_size0x%x", g_vpbps[fd].s0at3_lba, g_vpbps[fd].s0at3_size
+            virtualpbp_read_asset(
+                fd, 4, g_vpbps[fd].s0at3_lba, g_vpbps[fd].s0at3_size, base, p, n, &isofs_ready
             );
-
-            SceUID fp = isofs_open(filename, PSP_O_RDONLY, 0);
-            isofs_lseek(fp, base, PSP_SEEK_SET);
-            isofs_read(fp, p, n);
-            isofs_close(fp);
 
             remaining -= n;
             p += n;
@@ -548,7 +811,9 @@ int virtualpbp_read(SceUID fd, void *data, SceSize size) {
         }
     }
 
-    isofs_exit();
+    if (isofs_ready) {
+        isofs_exit();
+    }
 
     sceKernelSignalSema(g_vpsema, 1);
     return read;
@@ -623,6 +888,7 @@ int virtualpbp_remove(int i) {
     VshCtrlSetUmdFile("");
     int res = sceIoRemove(g_vpbps[i].isofile);
     if (res >= 0) {
+        virtualpbp_remove_chd_cache(g_vpbps[i].isofile);
         g_states[i].deleted = 1;
     }
 
