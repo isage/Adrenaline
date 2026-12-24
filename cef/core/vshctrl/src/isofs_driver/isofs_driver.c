@@ -322,6 +322,8 @@ int isofs_fastinit() {
 }
 
 int isofs_init_with(const char *isopath) {
+    // drop the previously opened ISO
+    iso_close();
     strncpy(g_iso_fn, isopath, sizeof(g_iso_fn) - 1);
 
     return isofs_init();
