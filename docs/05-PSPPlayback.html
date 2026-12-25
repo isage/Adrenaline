@@ -36,7 +36,7 @@
             const path_to_root = "";
             const default_light_theme = "rust";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "searchindex-33b54d03.js";
+            window.path_to_searchindex_js = "searchindex-64d58038.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="toc-1af7a252.js"></script>
@@ -501,6 +501,9 @@
 <p>For the ISO file in <code>???0:/pspemu/ISO/my_game.cso</code>, the <code>DAT</code> file should be at <code>???0:/pspemu/ISO/my_game.DAT</code></p>
 </div>
 
+<h3 id="support-for-umd-movie-iso"><a class="header" href="#support-for-umd-movie-iso">Support for UMD Movie ISO</a></h3>
+<p>Epinephrine also supports to show and mount UMD Movie ISO/CISO files. The ISO files must be in the <code>???0:/pspemu/ISO/VIDEO/</code> directory.</p>
+<p>The ISO/CISO will show up in the XMB by entering the <code>Videos &gt; Memory Stick</code> or <code>Videos &gt; System Storage</code>. When selected for the first time, the system will reboot into a VSH UMDemu mode, with the selected ISO opened, after that, any subsequent selection will only virtually swap the UMD ISO disc.</p>
 <h3 id="execute-bootbin-instead-of-ebootbin"><a class="header" href="#execute-bootbin-instead-of-ebootbin">Execute BOOT.BIN instead of EBOOT.BIN</a></h3>
 <p>Epinephrine supports launching ISO games/apps executing the <code>BOOT.BIN</code> inside the ISO instead of the <code>EBOOT.BIN</code> by holding <code>R</code> while launching the game/app.</p>
 <p>This feature can be used in the few games that requires usage of the <code>BOOT.BIN</code> to work properly, as it is the case for ISO of demos, prototypes, decrypted and modded games.</p>

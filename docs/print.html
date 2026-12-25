@@ -37,7 +37,7 @@
             const path_to_root = "";
             const default_light_theme = "rust";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "searchindex-33b54d03.js";
+            window.path_to_searchindex_js = "searchindex-64d58038.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="toc-1af7a252.js"></script>
@@ -453,6 +453,8 @@
 <li>Configurable Memory Stick driver location</li>
 <li>Configurable USB device to use when connecting Vita to devices via USB</li>
 <li>Save states</li>
+<li>Implements and handles missing emulated Media Engine’s MPEG-4 Part 2 decoder</li>
+<li>Unlocks limitation on the emulated Media Engine’s AVC decoder</li>
 </ul>
 <h3 id="epinephrine-cfw"><a class="header" href="#epinephrine-cfw">Epinephrine CFW</a></h3>
 <ul>
@@ -3562,6 +3564,9 @@ ULUS10041 ULES00502, ms0:/seplugins/cwcheat/cwcheat.prx, off
 <p>For the ISO file in <code>???0:/pspemu/ISO/my_game.cso</code>, the <code>DAT</code> file should be at <code>???0:/pspemu/ISO/my_game.DAT</code></p>
 </div>
 
+<h3 id="support-for-umd-movie-iso"><a class="header" href="#support-for-umd-movie-iso">Support for UMD Movie ISO</a></h3>
+<p>Epinephrine also supports to show and mount UMD Movie ISO/CISO files. The ISO files must be in the <code>???0:/pspemu/ISO/VIDEO/</code> directory.</p>
+<p>The ISO/CISO will show up in the XMB by entering the <code>Videos &gt; Memory Stick</code> or <code>Videos &gt; System Storage</code>. When selected for the first time, the system will reboot into a VSH UMDemu mode, with the selected ISO opened, after that, any subsequent selection will only virtually swap the UMD ISO disc.</p>
 <h3 id="execute-bootbin-instead-of-ebootbin"><a class="header" href="#execute-bootbin-instead-of-ebootbin">Execute BOOT.BIN instead of EBOOT.BIN</a></h3>
 <p>Epinephrine supports launching ISO games/apps executing the <code>BOOT.BIN</code> inside the ISO instead of the <code>EBOOT.BIN</code> by holding <code>R</code> while launching the game/app.</p>
 <p>This feature can be used in the few games that requires usage of the <code>BOOT.BIN</code> to work properly, as it is the case for ISO of demos, prototypes, decrypted and modded games.</p>
@@ -4113,6 +4118,7 @@ Interestingly enough, the speed differences between <code>DAX</code> and <code>C
 <li><strong><code>Improved Inferno Cache compatibility</code></strong>: Issues between Inferno Cache and Force Extra RAM have been resolved, including being able to use it with PRO Online, as well as allowing the use of Inferno Cache on PS Vita and PSP 1K.</li>
 <li><strong><code>Physical UMD seek and read time simulation</code></strong>: Configurable option to simulate the seek time and read time of reading a physical UMD to bypass the anti-CFW checks of some games, or fix games with synchronization issues due to faster read times.</li>
 <li><strong><code>Native Patches for DJ Max Anti-CFW speed check</code></strong>: Adds a in-driver patches that bypass the infamous anti-CFW measures of the DJ Max franchise related to driver speed.</li>
+<li><strong><code>Support to substitute umdman for ISO UMD mounting</code></strong>: The drive supports to work on XMB/VSH to work as the drive that works for mounting the ISO as virtual UMD disc.</li>
 </ul>
 <div style="break-before: page; page-break-before: always;"></div><style>
 .mdbook-callouts {
@@ -8483,7 +8489,7 @@ ur0:tai/my_awesome_plugins.suprx
 </style>
 <h1 id="changelog"><a class="header" href="#changelog">Changelog</a></h1>
 <hr>
-<h2 id="unreleased"><a class="header" href="#unreleased">Unreleased</a></h2>
+<h2 id="v810"><a class="header" href="#v810">v8.1.0</a></h2>
 <h3 id="adrenaline"><a class="header" href="#adrenaline">Adrenaline</a></h3>
 <ul>
 <li>Add support to use files on <code>ux0:data/PSPEMUCFW/</code> instead of <code>ux0:app/PSPEMUCFW/</code>
@@ -8491,9 +8497,12 @@ ur0:tai/my_awesome_plugins.suprx
 <li>That means if PSP Firmware files are on <code>ux0:data/PSPEMUCFW/</code>, it is possible to update Adrenaline by VPK installation without losing the PSP firmware installation.</li>
 </ul>
 </li>
+<li>Implement and handle missing emulated Media Engine’s MPEG-4 Part 2 decoder</li>
+<li>Patches PSPemu to bypass the <code>480x272px</code> limitation on the emulated Media Engine’s AVC decoder</li>
 <li>Add PSPemu font files to the ramfs flash0 image if possible</li>
 <li>Reduce memory usage</li>
 <li>Use IFTU based Sharp Bilinear without Scanlines when conditions are right</li>
+<li>Add flags to enable SAS2 and ATX special behavior</li>
 <li>Fix savestate thumbnail on some graphical filters showing as one color plain image</li>
 <li>Fix UTF-8 rendering on Adrenaline Menu</li>
 <li>Fix a memory leak on error code path</li>
@@ -8512,14 +8521,29 @@ ur0:tai/my_awesome_plugins.suprx
 <li>
 <p>Introduce Time Machine feature: Load entire ePSP firmware and CFW on Memory Stick</p>
 <ul>
-<li>For now it only supports ARK-5</li>
+<li>For now it only supports ARK-5 and TN-V2 (a.k.a. Adrenaline’s v7.0.0 eCFW) <strong>[<a href="https://github.com/PSP-Arkfive/TimeMachine">link</a>]</strong></li>
 </ul>
+</li>
+<li>
+<p>Make VIDEO ISO to list on the XMB under Memory Stick and System Storage entries.</p>
 </li>
 <li>
 <p>Add option to select PSP game plugin loading behavior <strong>[<a href="#psp-gameapp-plugin-ram-partition">docs</a>]</strong></p>
 </li>
 <li>
 <p>Add option to forcibly disable high memory layout <strong>[<a href="#high-memory-layout">docs</a>]</strong></p>
+</li>
+<li>
+<p>Make possible ISO drivers be used on VSH/XMB</p>
+</li>
+<li>
+<p>Add ability to list up the UMD videos on XMB</p>
+<ul>
+<li>Starting it causes them to be mounted</li>
+</ul>
+</li>
+<li>
+<p>Implement patches for UMD videos on XMB in Pentazemin (i.e. Epinephrine and ARK will have it patched).</p>
 </li>
 <li>
 <p>Fix branch logic for plugins patch</p>
@@ -8540,6 +8564,9 @@ ur0:tai/my_awesome_plugins.suprx
 <p>Fix per-fd UMDemu seek/read delays not happening when reading virtual disc through <code>devctl</code></p>
 </li>
 <li>
+<p>Fix the patch that makes PSP native music player to continue to play music after system suspend</p>
+</li>
+<li>
 <p>Fix slowness on read/seek system fonts by caching system fonts when used</p>
 <ul>
 <li>Besides <code>Dissidia 012</code>, it potentially fix stuttering on other games that relies heavily on the system fonts</li>
@@ -8555,6 +8582,9 @@ ur0:tai/my_awesome_plugins.suprx
 <p><strong>Game Compatibility:</strong></p>
 <ul>
 <li>Fix <code>Dissidia 012</code> stuttering on text-heavy menus by caching system fonts.</li>
+<li>Fix <code>Gran Turismo</code> crashing when opening <a href="#adrenaline-menu">Adrenaline Menu</a></li>
+<li>Fix <code>Star Ocean: First Departure</code> having issues with caches (Inferno Cache when ISO/CISO, and MS Cache always).</li>
+<li>Fix <code>DJ Max Clazziquai</code> audio desync issues.</li>
 </ul>
 </li>
 <li>
@@ -8571,6 +8601,21 @@ ur0:tai/my_awesome_plugins.suprx
 <ul>
 <li>Although used internally for Epinephrine NoDRM engine, this could also be used to help implement plugins that closes eventual gaps in the NoDRM engine or even a external full implementation of a NoDRM engine.</li>
 </ul>
+</li>
+<li>
+<p><strong>DEV:</strong> Implement <code>sceUtilityLoadModule</code> custom modules expansion.</p>
+<ul>
+<li>You can put <a href="https://github.com/pspdev/psp-dynamic-libraries">PSP dynamic libraries</a> inside your tool folder (<code>??0:/PSP/GAME/⟨YOUR_APP⟩/</code>), or in <code>ms0:/PSP/LIBS/</code> folder, or merge with <code>flash0:/kd/</code> folder, and then load them using <code>sceUtilityLoadModule</code> with the <a href="https://github.com/pspdev/psp-cfw-sdk/blob/main/include/systemctrl.h#L72">custom utility module values on <code>systemctrl.h</code></a></li>
+</ul>
+</li>
+<li>
+<p><strong>DEV:</strong> Implement <code>sctrlHENRegisterKDecryptHandler</code> CFW API.</p>
+</li>
+<li>
+<p><strong>DEV:</strong> Implement <code>sctrlHENRegisterMDecryptHandler</code> CFW API.</p>
+</li>
+<li>
+<p><strong>DEV:</strong> Implement <code>sctrlHENRegisterLLEHandler</code> CFW API.</p>
 </li>
 </ul>
 <h2 id="v802"><a class="header" href="#v802">v8.0.2</a></h2>
@@ -9293,6 +9338,7 @@ select ‘Original’ screen mode in Adrenaline settings. On a PS TV this will f
 <li><code>n̶u̶l̸l̵</code> for relentlessly testing many different configurations to improve the performance of the patches for <code>Megpoid the Music#</code> and being a great tester in general.</li>
 <li><code>Sotico</code> for doing a bunch of tests to help to fix game instabilities with high memory layout. Also for finding and reporting bugs.</li>
 <li><code>Blue</code>  for creating the updater assets.</li>
+<li><code>Shoui</code> for UMD video base patches, IFTU-based sharp bilinear and bug fixing.</li>
 </ul>
 
                     </main>
