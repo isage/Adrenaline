@@ -105,6 +105,7 @@
 #include <psp2/videodec.h>
 #include <taihen.h>
 
+#include <arm_neon.h>
 #include <stddef.h>
 #include <stdio.h>
 #include <string.h>
@@ -114,6 +115,9 @@
 #include "avcdec.h"
 #include "main.h"
 #include "utils.h"
+
+/* How far a pixel may fall outside its neighbours before it counts as combing */
+#define COMB_THRESHOLD 12
 
 static SceUID g_hook_id[HOOK_COUNT];
 static tai_hook_ref_t g_hook_ref[HOOK_COUNT];
@@ -265,6 +269,22 @@ static void SaveCost(int units) {
 }
 #endif
 
+static int AllocWeaveBuffer(void) {
+    if (g_weave_buf != NULL) {
+        return 1;
+    }
+
+    g_weave_block = sceKernelAllocMemBlock(
+        "AdrenalineAvcWeave", SCE_KERNEL_MEMBLOCK_TYPE_USER_RW, WEAVE_BUF_SIZE, NULL
+    );
+    if (g_weave_block < 0 || sceKernelGetMemBlockBase(g_weave_block, (void **)&g_weave_buf) < 0) {
+        debugPrintf("[AVC]: weave buffer: 0x%08X\n", g_weave_block);
+        g_weave_buf = NULL;
+        return -1;
+    }
+    return 0;
+}
+
 ////////////////////////////////////////////////////////////////////////////////
 // Output pictures
 ////////////////////////////////////////////////////////////////////////////////
@@ -343,6 +363,58 @@ static void CopyRows(
     }
 }
 
+static void DecombRows(
+    uint8_t *dst, uint32_t dst_pitch, const uint8_t *top, const uint8_t *bottom, uint32_t pitch,
+    uint32_t width, uint32_t rows
+) {
+    const uint8x16_t limit = vdupq_n_u8(COMB_THRESHOLD);
+
+    for (uint32_t y = 0; y < rows; y++) {
+        const uint8_t *above = top + y * pitch, *below = (y + 1 < rows) ? above + pitch : above,
+                      *row = bottom + y * pitch;
+        uint8_t *out = dst + y * dst_pitch;
+        uint32_t x = 0;
+
+        for (; x + 16 <= width; x += 16) {
+            uint8x16_t a = vld1q_u8(above + x), b = vld1q_u8(row + x), c = vld1q_u8(below + x);
+
+            uint8x16_t outside =
+                vorrq_u8(vqsubq_u8(b, vmaxq_u8(a, c)), vqsubq_u8(vminq_u8(a, c), b));
+
+            vst1q_u8(out + x, vbslq_u8(vcgtq_u8(outside, limit), vrhaddq_u8(a, c), b));
+        }
+
+        for (; x < width; x++) {
+            out[x] = row[x];
+        }
+    }
+}
+
+static void DecombBottomField(uint8_t *top, uint8_t *bottom, uint32_t pitch, uint32_t rows) {
+    uint32_t luma = pitch * rows;
+
+    /* Holds top, bottom and the filtered result */
+    if (3 * luma > WEAVE_BUF_SIZE || (luma & 15) != 0 || (pitch & 15) != 0) {
+        return;
+    }
+
+    if (g_weave_buf == NULL) {
+        int res = AllocWeaveBuffer();
+        if (res < 0) {
+            return;
+        }
+    }
+
+    uint8_t *in_top = g_weave_buf, *in_bottom = in_top + luma, *out = in_bottom + luma;
+
+    FastCopy(in_top, top, luma);
+    FastCopy(in_bottom, bottom, luma);
+
+    DecombRows(out, pitch, in_top, in_bottom, pitch, pitch, rows);
+
+    FastCopy(bottom, out, luma);
+}
+
 /*
  * The decoder left the first field (half-height NV12) at pPicture[0] and the
  * second at pPicture[1].  Remember where: the conversion that takes the
@@ -376,6 +448,9 @@ static void NoteFieldPicture(const SceAvcdecPicture *pic) {
     g_fields.width = width;
     g_fields.height = height;
     g_fields.top_first = (mode == FIELD_MODE_TOP_FIRST);
+    DecombBottomField(
+        g_fields.top_first ? base : second, g_fields.top_first ? second : base, pitch, height / 2
+    );
 }
 
 /*
@@ -395,13 +470,8 @@ static void WeaveFields(void) {
     }
 
     if (g_weave_buf == NULL) {
-        g_weave_block = sceKernelAllocMemBlock(
-            "AdrenalineAvcWeave", SCE_KERNEL_MEMBLOCK_TYPE_USER_RW, WEAVE_BUF_SIZE, NULL
-        );
-        if (g_weave_block < 0
-            || sceKernelGetMemBlockBase(g_weave_block, (void **)&g_weave_buf) < 0) {
-            debugPrintf("[AVC]: weave buffer: 0x%08X\n", g_weave_block);
-            g_weave_buf = NULL;
+        int res = AllocWeaveBuffer();
+        if (res < 0) {
             return;
         }
     }
