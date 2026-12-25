@@ -1,7 +1,7 @@
 # Changelog
 ---
 
-## Unreleased
+## v8.1.0
 
 ### Adrenaline
 - Add support to use files on `ux0:data/PSPEMUCFW/` instead of `ux0:app/PSPEMUCFW/`
@@ -25,6 +25,7 @@
   - Change disc for older title bonus content (e.g. `Yu-Gi-Oh! GX: Tag Force` series)
 - Introduce Time Machine feature: Load entire ePSP firmware and CFW on Memory Stick
   - For now it only supports ARK-5 and TN-V2 (a.k.a. Adrenaline's v7.0.0 eCFW) **\[[link](https://github.com/PSP-Arkfive/TimeMachine)\]**
+- Make VIDEO ISO to list on the XMB under Memory Stick and System Storage entries.
 - Add option to select PSP game plugin loading behavior **\[[docs](./08-CfwConfiguration.md#psp-gameapp-plugin-ram-partition)\]**
 - Add option to forcibly disable high memory layout **\[[docs](./08-CfwConfiguration.md#high-memory-layout)\]**
 - Make possible ISO drivers be used on VSH/XMB

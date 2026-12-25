@@ -25,3 +25,4 @@ Now that we've covered the evolution of the `Inferno` Driver over the years, we 
 - **`Improved Inferno Cache compatibility`**: Issues between Inferno Cache and Force Extra RAM have been resolved, including being able to use it with PRO Online, as well as allowing the use of Inferno Cache on PS Vita and PSP 1K.
 - **`Physical UMD seek and read time simulation`**: Configurable option to simulate the seek time and read time of reading a physical UMD to bypass the anti-CFW checks of some games, or fix games with synchronization issues due to faster read times.
 - **`Native Patches for DJ Max Anti-CFW speed check`**: Adds a in-driver patches that bypass the infamous anti-CFW measures of the DJ Max franchise related to driver speed.
+- **`Support to substitute umdman for ISO UMD mounting`**: The drive supports to work on XMB/VSH to work as the drive that works for mounting the ISO as virtual UMD disc.

@@ -80,6 +80,12 @@ Epinephrine also supports manuals for ISO games. For it to work, the `.DAT` file
 > [!EXAMPLE]
 > For the ISO file in `???0:/pspemu/ISO/my_game.cso`, the `DAT` file should be at `???0:/pspemu/ISO/my_game.DAT`
 
+### Support for UMD Movie ISO
+
+Epinephrine also supports to show and mount UMD Movie ISO/CISO files. The ISO files must be in the `???0:/pspemu/ISO/VIDEO/` directory.
+
+The ISO/CISO will show up in the XMB by entering the `Videos > Memory Stick` or `Videos > System Storage`. When selected for the first time, the system will reboot into a VSH UMDemu mode, with the selected ISO opened, after that, any subsequent selection will only virtually swap the UMD ISO disc.
+
 ### Execute BOOT.BIN instead of EBOOT.BIN
 
 Epinephrine supports launching ISO games/apps executing the `BOOT.BIN` inside the ISO instead of the `EBOOT.BIN` by holding `R` while launching the game/app.
