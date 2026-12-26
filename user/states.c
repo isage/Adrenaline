@@ -171,6 +171,45 @@ static void loadState(int num) {
     SendAdrenalineRequest(ADRENALINE_PSP_CMD_LOADSTATE);
 }
 
+/*
+ * A plain picture. vita2d_create_empty_texture() would also make a render target and a depth
+ * buffer for each, and the system has few render targets to give.
+ */
+static vita2d_texture *createThumbnail(void) {
+    vita2d_texture *tex = calloc(1, sizeof(vita2d_texture));
+    if (!tex) {
+        return NULL;
+    }
+
+    const uint32_t size = ALIGN(SCREENSHOT_SIZE, 4 * 1024);
+    void *data = NULL;
+
+    tex->data_UID =
+        sceKernelAllocMemBlock("StateThumbnail", SCE_KERNEL_MEMBLOCK_TYPE_USER_RW, size, NULL);
+    if (tex->data_UID < 0) {
+        free(tex);
+        return NULL;
+    }
+
+    sceKernelGetMemBlockBase(tex->data_UID, &data);
+    if (sceGxmMapMemory(data, size, SCE_GXM_MEMORY_ATTRIB_READ) < 0) {
+        sceKernelFreeMemBlock(tex->data_UID);
+        free(tex);
+        return NULL;
+    }
+
+    sceGxmTextureInitLinear(
+        &tex->gxm_tex, data, SCE_GXM_TEXTURE_FORMAT_A8B8G8R8, SCREENSHOT_WIDTH, SCREENSHOT_HEIGHT, 0
+    );
+    return tex;
+}
+
+static void freeThumbnail(vita2d_texture *tex) {
+    sceGxmUnmapMemory(sceGxmTextureGetData(&tex->gxm_tex));
+    sceKernelFreeMemBlock(tex->data_UID);
+    free(tex);
+}
+
 static void deleteState(int num) {
     char path[128];
     makeSaveStatePath(path, num);
@@ -182,16 +221,19 @@ static void deleteState(int num) {
     states[num].num = -1;
 
     if (states[num].tex) {
-        vita2d_free_texture(states[num].tex);
+        vita2d_wait_rendering_done();
+        freeThumbnail(states[num].tex);
+        states[num].tex = NULL;
     }
 }
 
 void finishStates(void) {
     if (states) {
+        vita2d_wait_rendering_done();
         for (int i = 0; i < MAX_STATES; i++) {
             if (states[i].num != -1) {
                 if (states[i].tex) {
-                    vita2d_free_texture(states[i].tex);
+                    freeThumbnail(states[i].tex);
                 }
             }
         }
@@ -265,11 +307,7 @@ int initStates(void) {
                             strcpy(states[num].title, header.title);
 
                             // Read framebuffer
-                            vita2d_texture_set_alloc_memblock_type(
-                                SCE_KERNEL_MEMBLOCK_TYPE_USER_RW
-                            );
-                            states[num].tex =
-                                vita2d_create_empty_texture(SCREENSHOT_WIDTH, SCREENSHOT_HEIGHT);
+                            states[num].tex = createThumbnail();
                             if (states[num].tex) {
                                 sceIoLseek(fd, header.screenshot_offset, SCE_SEEK_SET);
                                 sceIoRead(
