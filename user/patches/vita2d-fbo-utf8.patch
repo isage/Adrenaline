@@ -1,8 +1,17 @@
 diff --git a/libvita2d/source/utils.c b/libvita2d/source/utils.c
-index 86825e3..87fdff2 100644
+index b87a5ae..840da35 100644
 --- a/libvita2d/source/utils.c
 +++ b/libvita2d/source/utils.c
-@@ -270,7 +270,7 @@ void matrix_init_perspective(float *m, float fov, float aspect, float near, floa
+@@ -8,6 +8,8 @@ void *gpu_alloc(SceKernelMemBlockType type, unsigned int size, unsigned int alig
+ 
+ 	if (type == SCE_KERNEL_MEMBLOCK_TYPE_USER_CDRAM_RW) {
+ 		size = ALIGN(size, 256*1024);
++	} else if (type == SCE_KERNEL_MEMBLOCK_TYPE_USER_MAIN_PHYCONT_NC_RW) {
++		size = ALIGN(size, 1024*1024);
+ 	} else {
+ 		size = ALIGN(size, 4*1024);
+ 	}
+@@ -270,7 +272,7 @@ void matrix_init_perspective(float *m, float fov, float aspect, float near, floa
  
  uint32_t utf8_character(const char** unicode)
  {
