@@ -1,0 +1,174 @@
+/*
+    Adrenaline
+    Copyright (C) 2026 shoui520
+
+    This program is free software: you can redistribute it and/or modify
+    it under the terms of the GNU General Public License as published by
+    the Free Software Foundation, either version 3 of the License, or
+    (at your option) any later version.
+
+    This program is distributed in the hope that it will be useful,
+    but WITHOUT ANY WARRANTY; without even the implied warranty of
+    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+    GNU General Public License for more details.
+
+    You should have received a copy of the GNU General Public License
+    along with this program.  If not, see <http://www.gnu.org/licenses/>.
+*/
+
+/*
+ * PSP GE Programmable-Blending Fragment Shader (SGX543 __nativecolor TBDR).
+ *
+ * Uses the __nativecolor __regformat unsigned char4 + FRAGCOLOR
+ * contract (SCE_GXM_OUTPUT_REGISTER_FORMAT_DECLARED) with:
+ *   - Unconditional hoisted tex2D (CPU binds white dummy_tex + tf=0, tcc=1 when TME=0)
+ *   - Compact half4 blend math to keep SGX543 PA/temp register pressure low
+ *   - ZERO early returns (keeps psp2cgc in PARALLEL mode, flags & 2 == 0!)
+ *   - Full PSP FIXA / FIXB arbitrary RGB blend colors, 2*A, ABS(A-B),
+ *     compact 4-term Logic Op, bit-granular PMSK1/2, and zero-discard ATEST/CTEST.
+ */
+
+#include "ge_tests.cgh"
+
+struct GeFragIn {
+    float3 texProj : TEXCOORD0;
+    float4 col     : TEXCOORD1;
+    float4 specFog : TEXCOORD2;
+};
+
+uniform sampler2D uTex : TEXUNIT0;
+
+uniform half4  uTexEnv;     /* .rgb = TEC, .w = cdScale */
+uniform float4 uModes;      /* .x = tfunc(0..4), .y = tcc(0/1), .z = isProj(0/1), .w = 0 */
+uniform float4 uAlphaTest;  /* .x = lo, .y = hi, .z = invert (masked 0..255 range) */
+uniform float4 uAlphaMask;  /* .x = step, .y = top (see ge_tests.cgh) */
+uniform float4 uColorTest;  /* .x = func, .y = cteEn, .z = fogEn, .w = sepSpec */
+uniform float4 uColorRef;   /* .rgb = CREF & CMSK */
+uniform float4 uColorStep;
+uniform float4 uColorTop;
+uniform half4  uFogColor;
+
+uniform float4 uBlendMode;  /* .x = abe, .y = eq(0..5), .z = srcF(0..10), .w = dstF(0..10) */
+uniform half4  uFixA;       /* .rgb = SFIX */
+uniform half4  uFixB;       /* .rgb = DFIX */
+uniform float4 uLogicOp;    /* bits 0..3 of LOP as 0 / 1 */
+uniform float4 uLogicMask;  /* .x = loe, .y = 0, .z = pmskEn, .w = writeAlpha(0/1) */
+uniform float4 uPixelMask;  /* .rgba = PMSK1/2 (0..255; 1 = preserve dst bit) */
+
+/*
+ * Doubled alpha is not capped at 1, and its inverse goes negative: Prince of Persia
+ * Revelations raises contrast that way (dst * 1.2 - 0.2 * grey).
+ */
+static half3 psp_blend_factor(float f, half3 other, half srcA, half dstA, half3 fixCol)
+{
+    half3 r = fixCol;
+    if      (f == 0.0f) r = other;
+    else if (f == 1.0f) r = 1.0h - other;
+    else if (f == 2.0f) r = half3(srcA, srcA, srcA);
+    else if (f == 3.0f) r = half3(1.0h - srcA, 1.0h - srcA, 1.0h - srcA);
+    else if (f == 4.0f) r = half3(dstA, dstA, dstA);
+    else if (f == 5.0f) r = half3(1.0h - dstA, 1.0h - dstA, 1.0h - dstA);
+    else if (f == 6.0f) { half a2 = srcA * 2.0h; r = half3(a2, a2, a2); }
+    else if (f == 7.0f) { half a2 = 1.0h - srcA * 2.0h; r = half3(a2, a2, a2); }
+    else if (f == 8.0f) { half a2 = dstA * 2.0h; r = half3(a2, a2, a2); }
+    else if (f == 9.0f) { half a2 = 1.0h - dstA * 2.0h; r = half3(a2, a2, a2); }
+    return r;
+}
+
+static unsigned char4 psp_logic_op(float4 op, unsigned char4 s, unsigned char4 d)
+{
+    unsigned char4 res = (unsigned char4)(0, 0, 0, 0);
+    if (op.x > 0.5f) res = res | (s & d);
+    if (op.y > 0.5f) res = res | (s & (~d));
+    if (op.z > 0.5f) res = res | ((~s) & d);
+    if (op.w > 0.5f) res = res | ((~s) & (~d));
+    return res;
+}
+
+__nativecolor __regformat unsigned char4 main(
+    __regformat unsigned char4 fragColor : FRAGCOLOR,
+    GeFragIn input)
+{
+    /* Hoisted tex2D (CPU sets dummy white + tf=0, tcc=1 when TME=0) */
+    float2 uv  = (uModes.z > 0.5f)
+               ? (input.texProj.xy / max(input.texProj.z, 1e-5f))
+               : input.texProj.xy;
+    half4  t   = (half4)tex2D(uTex, uv);
+    half4  c   = (half4)input.col;
+    float  tf  = uModes.x;
+    bool   tcc = (uModes.y > 0.5f);
+
+    if (tf == 0.0f) {
+        c.rgb = c.rgb * t.rgb;
+        if (tcc) c.a = c.a * t.a;
+    } else if (tf == 1.0f) {
+        c.rgb = tcc ? lerp(c.rgb, t.rgb, t.a) : t.rgb;
+    } else if (tf == 2.0f) {
+        c.rgb = lerp(c.rgb, uTexEnv.rgb, t.rgb);
+        if (tcc) c.a = c.a * t.a;
+    } else if (tf == 3.0f) {
+        c.rgb = t.rgb;
+        if (tcc) c.a = t.a;
+    } else {
+        c.rgb = saturate(c.rgb + t.rgb);
+        if (tcc) c.a = c.a * t.a;
+    }
+
+    half cd = uTexEnv.w;
+    if (uColorTest.w > 0.5f) {
+        c.rgb = saturate((c.rgb + (half3)input.specFog.rgb) * cd);
+    } else if (cd > 1.5h) {
+        c.rgb = saturate(c.rgb * cd);
+    }
+
+    if (uColorTest.z > 0.5f) {
+        c.rgb = lerp(uFogColor.rgb, c.rgb, saturate((half)input.specFog.w));
+    }
+
+    c = saturate(c);
+
+    bool keep_px = true;
+
+    if (uColorTest.y > 0.5f) {
+        if (!psp_color_test(c.rgb, uColorTest.x, uColorRef.rgb, uColorStep.rgb, uColorTop.rgb))
+            keep_px = false;
+    }
+    if (!psp_alpha_test(c.a, uAlphaTest, uAlphaMask))
+        keep_px = false;
+
+    half4 dst    = half4(fragColor) * (1.0h / 255.0h);
+    half4 outCol = c;
+
+    if (uBlendMode.x > 0.5f) {
+        float eq   = uBlendMode.y;
+        float sf   = uBlendMode.z;
+        float df   = uBlendMode.w;
+        half3 srcF = psp_blend_factor(sf, dst.rgb, c.a, dst.a, uFixA.rgb);
+        half3 dstF = psp_blend_factor(df, c.rgb,   c.a, dst.a, uFixB.rgb);
+
+        half3 res;
+        if      (eq == 0.0f) res = c.rgb * srcF + dst.rgb * dstF;
+        else if (eq == 1.0f) res = c.rgb * srcF - dst.rgb * dstF;
+        else if (eq == 2.0f) res = dst.rgb * dstF - c.rgb * srcF;
+        else if (eq == 3.0f) res = min(c.rgb, dst.rgb);
+        else if (eq == 4.0f) res = max(c.rgb, dst.rgb);
+        else              res = abs(c.rgb - dst.rgb);
+
+        outCol = half4(saturate(res), dst.a);
+    } else if (uLogicMask.w < 0.5f) {
+        outCol.a = dst.a;
+    }
+
+    half4 fin = keep_px ? outCol : dst;
+    unsigned char4 s8 = (unsigned char4)(saturate(fin) * 255.0h + 0.5h);
+
+    if (uLogicMask.x > 0.5f) {
+        s8 = psp_logic_op(uLogicOp, s8, fragColor);
+    }
+    if (uLogicMask.z > 0.5f) {
+        unsigned char4 pm = (unsigned char4)(uPixelMask + 0.5f);
+        s8 = (s8 & (~pm)) | (fragColor & pm);
+    }
+
+    return keep_px ? s8 : fragColor;
+}

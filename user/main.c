@@ -20,6 +20,7 @@
 #include <psp2/avconfig.h>
 #include <psp2/ctrl.h>
 #include <psp2/display.h>
+#include <psp2/gxm.h>
 #include <psp2/io/dirent.h>
 #include <psp2/io/fcntl.h>
 #include <psp2/io/stat.h>
@@ -42,16 +43,17 @@
 #include <string.h>
 
 #include "lodepng/lodepng.h"
-#include "lz4/lz4.h"
 
 #include "../adrenaline_version.h"
 #include "../adrenaline_vita.h"
 #include "avcdec.h"
 #include "flashfs.h"
+#include "gxm_ge/gxm_ge.h"
 #include "main.h"
 #include "menu.h"
 #include "msfs.h"
 #include "pops.h"
+#include "savestate.h"
 #include "startdat.h"
 #include "states.h"
 #include "titleinfo.h"
@@ -85,6 +87,7 @@ tai_hook_ref_t sceIoGetstatRef;
 tai_hook_ref_t sceAudioOutOpenPortRef;
 tai_hook_ref_t sceAudioOutOutputRef;
 tai_hook_ref_t sceDisplaySetFrameBufForCompatRef;
+tai_hook_ref_t sceGxmInitializeRef;
 
 tai_hook_ref_t ScePspemuInitTitleSpecificInfoRef;
 tai_hook_ref_t ScePspemuGetStartupPngRef;
@@ -107,6 +110,8 @@ static int lock_power = 0;
 SceUID usbdevice_modid = -1;
 
 AdrenalineConfig config;
+
+uint8_t g_psp_resolution = PSP_RESOLUTION_480x272;
 
 extern SceInt32 sceLiveAreaUpdateFrameSync(
     const char *formatVer, const char *frameXmlStr, SceInt32 frameXmlLen, const char *dirpathTop,
@@ -158,128 +163,9 @@ void SendAdrenalineRequest(int cmd) {
     sceCompatInterrupt(KERMIT_VIRTUAL_INTR_IMPOSE_CH1);
 }
 
-#define LZ4_ACCELERATION 8
-#define SAVESTATE_TEMP_SIZE (32 * 1024 * 1024)
-
-static int SaveState(SceAdrenaline *adrenaline, void *savestate_data) {
-    void *ram = (void *)ScePspemuConvertAddress(0x88000000, KERMIT_INPUT_MODE, PSP_RAM_SIZE);
-
-    char path[128];
-    makeSaveStatePath(path, adrenaline->num);
-
-    SceUID fd = sceIoOpen(path, SCE_O_WRONLY, 0777);
-    if (fd < 0) {
-        return fd;
-    }
-
-    // Header
-    AdrenalineStateHeader header;
-    memset(&header, 0, sizeof(AdrenalineStateHeader));
-    header.magic = ADRENALINE_SAVESTATE_MAGIC;
-    header.version = ADRENALINE_SAVESTATE_VERSION;
-    header.screenshot_offset = sizeof(AdrenalineStateHeader);
-    header.screenshot_size = SCREENSHOT_SIZE;
-    header.descriptors_offset = header.screenshot_offset + header.screenshot_size;
-    header.descriptors_size = MAX_DESCRIPTORS * sizeof(ScePspemuMsfsDescriptor);
-    header.ram_part1_offset = header.descriptors_offset + header.descriptors_size;
-    header.sp = adrenaline->sp;
-    header.ra = adrenaline->ra;
-    strcpy(header.title, adrenaline->title);
-
-    // Write descriptors
-    ScePspemuMsfsDescriptor *descriptors = ScePspemuMsfsGetFileDescriptors();
-    sceIoLseek(fd, header.descriptors_offset, SCE_SEEK_SET);
-    sceIoWrite(fd, descriptors, header.descriptors_size);
-
-    // Write compressed RAM
-    uint32_t compressed_size_part1 = LZ4_compress_fast(
-        ram, savestate_data, SAVESTATE_TEMP_SIZE, SAVESTATE_TEMP_SIZE, LZ4_ACCELERATION
-    );
-    sceIoLseek(fd, header.ram_part1_offset, SCE_SEEK_SET);
-    sceIoWrite(fd, savestate_data, compressed_size_part1);
-
-    uint32_t compressed_size_part2 = LZ4_compress_fast(
-        ram + SAVESTATE_TEMP_SIZE, savestate_data, SAVESTATE_TEMP_SIZE, SAVESTATE_TEMP_SIZE,
-        LZ4_ACCELERATION
-    );
-    header.ram_part2_offset = header.ram_part1_offset + compressed_size_part1;
-    sceIoLseek(fd, header.ram_part2_offset, SCE_SEEK_SET);
-    sceIoWrite(fd, savestate_data, compressed_size_part2);
-
-    // Write header
-    header.ram_part1_size = compressed_size_part1;
-    header.ram_part2_size = compressed_size_part2;
-    sceIoLseek(fd, 0, SCE_SEEK_SET);
-    sceIoWrite(fd, &header, sizeof(AdrenalineStateHeader));
-
-    sceIoClose(fd);
-
-    return 0;
-}
-
-static int LoadState(SceAdrenaline *adrenaline, void *savestate_data) {
-    void *ram = (void *)ScePspemuConvertAddress(0x88000000, KERMIT_OUTPUT_MODE, PSP_RAM_SIZE);
-
-    char path[128];
-    makeSaveStatePath(path, adrenaline->num);
-
-    SceUID fd = sceIoOpen(path, SCE_O_RDONLY, 0);
-    if (fd < 0) {
-        return fd;
-    }
-
-    AdrenalineStateHeader header;
-
-    // Read header
-    sceIoLseek(fd, 0, SCE_SEEK_SET);
-    sceIoRead(fd, &header, sizeof(AdrenalineStateHeader));
-
-    // Read compressed RAM
-    sceIoLseek(fd, header.ram_part1_offset, SCE_SEEK_SET);
-    sceIoRead(fd, savestate_data, header.ram_part1_size);
-    LZ4_decompress_fast(savestate_data, ram, SAVESTATE_TEMP_SIZE);
-
-    sceIoLseek(fd, header.ram_part2_offset, SCE_SEEK_SET);
-    sceIoRead(fd, savestate_data, header.ram_part2_size);
-    LZ4_decompress_fast(savestate_data, ram + SAVESTATE_TEMP_SIZE, SAVESTATE_TEMP_SIZE);
-
-    // Read descriptors
-    ScePspemuMsfsDescriptor *descriptors =
-        malloc(MAX_DESCRIPTORS * sizeof(ScePspemuMsfsDescriptor));
-    if (descriptors) {
-        sceIoLseek(fd, header.descriptors_offset, SCE_SEEK_SET);
-        sceIoRead(fd, descriptors, header.descriptors_size);
-        ScePspemuMsfsSetFileDescriptors(descriptors);
-        free(descriptors);
-    }
-
-    // Set registers
-    adrenaline->sp = header.sp;
-    adrenaline->ra = header.ra;
-
-    sceIoClose(fd);
-
-    ScePspemuWritebackCache(ram, PSP_RAM_SIZE);
-
-    return 0;
-}
-
 extern vita2d_texture *overlay_texture;
 
 static int AdrenalineCompat(SceSize args, void *argp) {
-    void *savestate_data = NULL;
-
-    // Allocate savestate temp memory
-    SceUID blockid = sceKernelAllocMemBlock(
-        "ScePspemuSavestateTemp", SCE_KERNEL_MEMBLOCK_TYPE_USER_RW, SAVESTATE_TEMP_SIZE, NULL
-    );
-    if (blockid < 0) {
-        return blockid;
-    }
-
-    // Get base address
-    sceKernelGetMemBlockBase(blockid, (void **)&savestate_data);
-
     while (1) {
         // Wait and get kermit request
         SceKermitRequest *request;
@@ -291,16 +177,20 @@ static int AdrenalineCompat(SceSize args, void *argp) {
 
         int res = -1;
 
-        if (request->cmd == ADRENALINE_VITA_CMD_SAVESTATE) {
-            SaveState(adrenaline, savestate_data);
-            adrenaline->vita_response = ADRENALINE_VITA_RESPONSE_SAVED;
-            ScePspemuWritebackCache(adrenaline, ADRENALINE_SIZE);
+        if (request->cmd == ADRENALINE_VITA_CMD_SAVESTATE
+            || request->cmd == ADRENALINE_VITA_CMD_LOADSTATE) {
+            int saving = (request->cmd == ADRENALINE_VITA_CMD_SAVESTATE);
 
-            // Continue, do not send response
-            continue;
-        } else if (request->cmd == ADRENALINE_VITA_CMD_LOADSTATE) {
-            LoadState(adrenaline, savestate_data);
-            adrenaline->vita_response = ADRENALINE_VITA_RESPONSE_LOADED;
+            int state_res = saving ? SaveState(adrenaline) : LoadState(adrenaline);
+            if (state_res < 0) {
+                // The game goes on as before, so say that nothing happened
+                savestate_failed = 1;
+                sceKernelDelayThread(2 * 1000 * 1000);
+                savestate_failed = 0;
+            }
+
+            adrenaline->vita_response =
+                saving ? ADRENALINE_VITA_RESPONSE_SAVED : ADRENALINE_VITA_RESPONSE_LOADED;
             ScePspemuWritebackCache(adrenaline, ADRENALINE_SIZE);
 
             // Continue, do not send response
@@ -399,6 +289,10 @@ static int AdrenalineCompat(SceSize args, void *argp) {
                 unlockPower();
             }
 
+            // Every game starts in its own resolution
+            g_psp_resolution = PSP_RESOLUTION_480x272;
+            ApplyPspResolution();
+
             // PSX Image overlay.
             static char overlay_file[256];
 
@@ -478,6 +372,17 @@ static int AdrenalineCompat(SceSize args, void *argp) {
     return sceKernelExitDeleteThread(0);
 }
 
+void ApplyPspResolution(void) {
+    SceAdrenaline *adrenaline = (SceAdrenaline *)ScePspemuConvertAddress(
+        ADRENALINE_ADDRESS, KERMIT_INPUT_MODE, ADRENALINE_SIZE
+    );
+
+    int in_game =
+        adrenaline->app_type == SCE_APP_TYPE_GAME || adrenaline->app_type == SCE_APP_TYPE_APP;
+    int native = in_game && g_psp_resolution == PSP_RESOLUTION_960x544;
+    gxmGeSetMode(native ? GXM_GE_MODE_NATIVE : GXM_GE_MODE_OFF);
+}
+
 void lockPower() {
     lock_power = 1;
 }
@@ -536,8 +441,9 @@ static int InitAdrenaline() {
     }
 
     // Create and start AdrenalineDraw thread
-    SceUID draw_thid =
-        sceKernelCreateThread("AdrenalineDraw", AdrenalineDraw, 0xA0, 0x10000, 0, 0, NULL);
+    SceUID draw_thid = sceKernelCreateThread(
+        "AdrenalineDraw", AdrenalineDraw, DRAW_PRIORITY, 0x10000, 0, 0, NULL
+    );
     if (draw_thid >= 0) {
         sceKernelStartThread(draw_thid, 0, NULL);
     }
@@ -631,6 +537,20 @@ static int sceCompatWaitSpecialRequestPatched(int mode) {
     sceCompatCache(SCE_COMPAT_CACHE_WRITEBACK, (void *)0x63000000, 16 * 1024 * 1024);
 
     return TAI_CONTINUE(int, sceCompatWaitSpecialRequestRef, mode);
+}
+
+static int sceGxmInitializePatched(const SceGxmInitializeParams *params) {
+    // The default of 16 MiB leaves too little memory for the 960x544 render targets
+    const uint32_t enough = 8 * 1024 * 1024;
+
+    SceGxmInitializeParams smaller;
+    if (params && params->parameterBufferSize > enough) {
+        smaller = *params;
+        smaller.parameterBufferSize = enough;
+        params = &smaller;
+    }
+
+    return TAI_CONTINUE(int, sceGxmInitializeRef, params);
 }
 
 static int sceShellUtilRegisterSettingsHandlerPatched(
@@ -885,6 +805,11 @@ int module_start(SceSize args, void *argp) {
     hooks[n_hooks++] = taiHookFunctionImport(
         &sceDisplaySetFrameBufForCompatRef, "ScePspemu", 0x4FAACD11, 0x8C36B628,
         sceDisplaySetFrameBufForCompatPatched
+    );
+
+    // SceGxm
+    hooks[n_hooks++] = taiHookFunctionImport(
+        &sceGxmInitializeRef, "ScePspemu", 0xF76B66BD, 0xB0F1E4EC, sceGxmInitializePatched
     );
 
     // SceVideodecUser
@@ -1667,6 +1592,7 @@ int module_stop(SceSize args, void *argp) {
 
     AvcdecPatchTerm();
 
+    taiHookRelease(hooks[--n_hooks], sceGxmInitializeRef);
     taiHookRelease(hooks[--n_hooks], sceDisplaySetFrameBufForCompatRef);
     taiHookRelease(hooks[--n_hooks], sceAudioOutOutputRef);
     taiHookRelease(hooks[--n_hooks], sceAudioOutOpenPortRef);

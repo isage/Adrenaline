@@ -1,0 +1,235 @@
+/*
+    Adrenaline
+    Copyright (C) 2026 shoui520
+
+    This program is free software: you can redistribute it and/or modify
+    it under the terms of the GNU General Public License as published by
+    the Free Software Foundation, either version 3 of the License, or
+    (at your option) any later version.
+
+    This program is distributed in the hope that it will be useful,
+    but WITHOUT ANY WARRANTY; without even the implied warranty of
+    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+    GNU General Public License for more details.
+
+    You should have received a copy of the GNU General Public License
+    along with this program.  If not, see <http://www.gnu.org/licenses/>.
+*/
+
+/*
+ * PSP GE Specialized Fragment Shader Variants (sce_fp_psp2).
+ *
+ * One source, compiled once per state combination by compile_shaders.py (-DNAME=0/1),
+ * so every per-pixel uniform branch of the generic shaders disappears: a typical lit
+ * PSP texture layer costs 1..6 USSE cycles instead of 27.5 (46 with cutout, 108 with
+ * blended alpha test, 196 with programmable FIXA/FIXB blending).
+ *
+ *   KIND  0 = plain           (opaque or HW blended)
+ *         1 = cutout discard  (ATEST GREATER / GEQUAL, mask 0xFF)
+ *         2 = blended cutout  (as 1, but failing pixels output alpha 0: no discard)
+ *         3 = constant blend  (src * FIXA + dst * gray FIXB, blend ONE / SRC_ALPHA)
+ *         4 = destination tint (first half of an RGB FIXB blend, blend ZERO / SRC_COLOR)
+ *         5 = premultiplied   (alpha and 2 * alpha mixed in one blend, blend ONE / *_ALPHA)
+ *         6 = depth as texture (depth buffer looked up in a palette, e.g. distance haze)
+ *         7 = picture as indices (one channel of a render target looked up in a palette)
+ *         8 = absolute difference (ABS blend, e.g. the cartoon outlines of The Simpsons Game)
+ *         9 = colour test cutout (whole colours only; ASC: 0 = EQUAL, 1 = NOTEQUAL)
+ *        10 = exact product (MODULATE in whole numbers, cut off like the PSP does)
+ *        11 = 16-bit picture as indices (a 5650 or 4444 render target looked up in a palette)
+ *        12 = edges          (8 of a picture looked up like 7, e.g. outlines from the stencil)
+ *   TEX   0 = untextured, 1 = tex2D
+ *   REPL  0 = TFUNC MODULATE, 1 = TFUNC REPLACE
+ *   TCC   1 = texture alpha is used
+ *   CD2   1 = TFUNC colour doubling
+ *   LVL   0 = no fog / specular, 1 = fog, 2 = separate specular + fog
+ *   ASC   1 = output alpha is scaled / replaced through uAlphaScale (KIND 0)
+ *         KIND 5: 1 = 2 * alpha scales the source, 0 = it scales the destination
+ *   ATE   1 = generic masked alpha test (KIND 3 and 4 only)
+ */
+
+#include "ge_tests.cgh"
+
+struct GeFragIn {
+#if TEX
+    float2 uv      : TEXCOORD0;
+#endif
+    half4  col     : TEXCOORD1;
+#if LVL
+    half4  specFog : TEXCOORD2;
+#endif
+};
+
+#if TEX
+uniform sampler2D uTex : TEXUNIT0;
+#endif
+#if LVL
+uniform half4 uFogColor;
+#endif
+#if (ASC && KIND == 0) || KIND == 2
+uniform half4 uAlphaScale;  /* .x = multiplier, .y = constant */
+#endif
+#if KIND == 1 || KIND == 2
+uniform half4 uAlphaTest;   /* .x = lowest passing alpha */
+#endif
+#if KIND == 6 || KIND == 7 || KIND == 11 || KIND == 12
+uniform sampler2D uPal : TEXUNIT1;  /* 256 x 1 palette, already masked and offset */
+uniform float4 uFixA;               /* .xyz = value to palette coordinate, .w = half a step */
+#endif
+#if KIND == 7 || KIND == 12
+uniform float4 uFixB;               /* selects the channel the shift points at */
+#endif
+#if KIND == 11
+uniform float4 uFixB;               /* .xy = last texel of the texture */
+uniform float4 uAlphaTest;          /* .xyz = steps per channel, .w = guard against rounding */
+
+/* Put the 16 bits together again, red in the lowest ones, and look them up */
+half4 lookup16(float2 uv)
+{
+    float3 p = tex2D<float4>(uTex, min(uv, uFixB.xy)).rgb;
+    float3 q = floor(p * uAlphaTest.xyz + uAlphaTest.w);
+
+    return tex2D<half4>(uPal, float2(frac(dot(q, uFixA.xyz) + uFixA.w), 0.5f));
+}
+#endif
+#if KIND == 3 || KIND == 4
+uniform half4 uFixA;        /* .rgb = source factor */
+uniform half4 uFixB;        /* .rgb = destination factor (gray in .a) */
+  #if ATE
+uniform float4 uAlphaTest;  /* .x = lo, .y = hi, .z = invert (masked 0..255 range) */
+uniform float4 uAlphaMask;  /* .x = step, .y = top (see ge_tests.cgh) */
+  #endif
+#endif
+
+#if KIND == 8
+uniform half4 uFixA;        /* .rgb = 1 for a channel the pixel mask protects */
+#endif
+#if KIND == 9
+uniform half4 uFixA;        /* .rgb = reference colour */
+#endif
+
+#if KIND == 8 || KIND == 12
+__nativecolor __regformat unsigned char4 main(
+    __regformat unsigned char4 fragColor : FRAGCOLOR,
+    GeFragIn input)
+#else
+half4 main(GeFragIn input) : COLOR
+#endif
+{
+    half4 c = input.col;
+
+#if TEX
+  #if KIND == 11
+    half4 t = lookup16(input.uv);
+  #elif KIND == 6 || KIND == 7 || KIND == 12
+    #if KIND == 6
+    /* The buffer holds 1 - depth / 65535 */
+    float  z = floor((1.0f - tex2D<float>(uTex, input.uv)) * 65535.0f + 0.5f);
+    float  i = frac(z * uFixA.x + uFixA.w);
+    #else
+    float  i = dot(tex2D<float4>(uTex, input.uv), uFixB) + uFixA.w;
+    #endif
+    half4  t = tex2D<half4>(uPal, float2(i, 0.5f));
+  #else
+    half4 t = tex2D<half4>(uTex, input.uv);
+  #endif
+  #if KIND == 10
+    /*
+     * (2t + 1) * (2c + 1) / 1024 without the fraction. Glows are made by adding up many faint
+     * copies: rounded to nearest, the dark parts of the picture would begin to glow as well.
+     */
+    float4 t2 = floor(float4(t) * 255.0f + 0.5f) * 2.0f + 1.0f;
+    float4 c2 = floor(float4(c) * 255.0f + 0.5f) * 2.0f + 1.0f;
+    half4  p  = half4(floor(t2 * c2 / 1024.0f + 0.0002f) / 255.0f);
+    c.rgb = p.rgb;
+    #if TCC
+    c.a = p.a;
+    #endif
+  #elif REPL
+    c.rgb = t.rgb;
+    #if TCC
+    c.a = t.a;
+    #endif
+  #elif TCC
+    c = c * t;
+  #else
+    c.rgb = c.rgb * t.rgb;
+  #endif
+#endif
+
+#if LVL == 2
+    c.rgb = c.rgb + input.specFog.rgb;
+#endif
+#if CD2
+    c.rgb = c.rgb * 2.0h;
+#endif
+#if LVL == 2 || CD2
+    c.rgb = min(c.rgb, 1.0h);
+#endif
+#if LVL
+    c.rgb = lerp(uFogColor.rgb, c.rgb, input.specFog.w);
+#endif
+
+#if KIND == 1
+    if (c.a < uAlphaTest.x)
+        discard;
+#elif KIND == 2
+    half scaled = min(c.a * uAlphaScale.x, 1.0h);
+    c.a = (c.a < uAlphaTest.x) ? 0.0h : scaled;
+#elif KIND == 3 || KIND == 4
+    half4 hitCol;
+    half4 missCol;
+  #if KIND == 3
+    hitCol  = half4(c.rgb * uFixA.rgb, uFixB.a);
+    missCol = half4(0.0h, 0.0h, 0.0h, 1.0h);
+  #else
+    hitCol  = half4(uFixB.rgb, 1.0h);
+    missCol = half4(1.0h, 1.0h, 1.0h, 1.0h);
+  #endif
+  #if ATE
+    c = psp_alpha_test(c.a, uAlphaTest, uAlphaMask) ? hitCol : missCol;
+  #else
+    c = hitCol;
+  #endif
+#endif
+
+#if KIND == 5
+  #if ASC
+    c.rgb = min(c.rgb * c.a * 2.0h, 1.0h);
+  #else
+    c.rgb = c.rgb * c.a;
+    c.a   = min(c.a * 2.0h, 1.0h);
+  #endif
+#endif
+
+#if KIND == 9
+    half3 diff = abs(c.rgb - uFixA.rgb);
+    half  most = max(max(diff.r, diff.g), diff.b);
+  #if ASC
+    if (most < 0.5h / 255.0h)
+        discard;
+  #else
+    if (most >= 0.5h / 255.0h)
+        discard;
+  #endif
+#endif
+
+#if ASC && KIND == 0
+    c.a = min(c.a * uAlphaScale.x + uAlphaScale.y, 1.0h);
+#endif
+
+#if KIND == 8 || KIND == 12
+    /*
+     * Equal colours have to give exactly 0: games look for anything else. Half precision is
+     * off by up to 1/8 of a step here, so add 1/4: right for rounding as well as cutting off.
+     */
+    half4 dst = half4(fragColor) * (1.0h / 255.0h);
+  #if KIND == 12
+    half4 res = half4(abs(c.rgb - dst.rgb), dst.a);
+  #else
+    half4 res = half4(lerp(abs(c.rgb - dst.rgb), dst.rgb, uFixA.rgb), dst.a);
+  #endif
+    return (unsigned char4)(res * 255.0h + 0.25h);
+#else
+    return c;
+#endif
+}

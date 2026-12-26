@@ -27,6 +27,7 @@
 
 #include <vita2d.h>
 
+#include "gxm_ge/gxm_ge.h"
 #include "main.h"
 #include "menu.h"
 #include "pops.h"
@@ -114,7 +115,7 @@ static int saveFrameBuffer(SceUID fd) {
                 buf[i++] = 0xFF000000 | color; // Add alpha channel
             }
         }
-    } else {
+    } else if (!gxmGeGetThumbnail(buf, SCREENSHOT_WIDTH, SCREENSHOT_HEIGHT)) {
         int y;
         for (y = 0; y < PSP_SCREEN_HEIGHT; y += 2) {
             int x;
@@ -132,7 +133,7 @@ static int saveFrameBuffer(SceUID fd) {
     return 0;
 }
 
-static void saveState(int num) {
+void saveState(int num) {
     char path[128];
 
     // Make dir
@@ -160,7 +161,7 @@ static void saveState(int num) {
     SendAdrenalineRequest(ADRENALINE_PSP_CMD_SAVESTATE);
 }
 
-static void loadState(int num) {
+void loadState(int num) {
     SceAdrenaline *adrenaline = (SceAdrenaline *)ScePspemuConvertAddress(
         ADRENALINE_ADDRESS, KERMIT_OUTPUT_MODE, ADRENALINE_SIZE
     );
@@ -297,9 +298,8 @@ int initStates(void) {
                         sceIoRead(fd, &header, sizeof(AdrenalineStateHeader));
 
                         // Check header info
-                        if (header.magic
-                            == ADRENALINE_SAVESTATE_MAGIC) { // header.version ==
-                                                             // ADRENALINE_SAVESTATE_VERSION
+                        if (header.magic == ADRENALINE_SAVESTATE_MAGIC
+                            || header.magic == ADRENALINE_SAVESTATE_MAGIC_CHUNKED) {
                             // Set number
                             states[num].num = num;
 

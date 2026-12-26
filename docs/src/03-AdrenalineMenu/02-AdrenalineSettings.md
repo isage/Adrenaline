@@ -24,6 +24,20 @@ The available options are:
 > [!IMPORTANT]
 > Changing vPSP Custom Firmware requires to close and reopen the Adrenaline Application to take effect.
 
+## PSP Resolution
+
+Chooses the resolution PSP games are drawn in.
+
+The available options are:
+
+- **480x272**: The PSP's own graphics chip draws the game, as on a real PSP.
+- **960x544**: The Vita's GPU draws the game, in the full resolution of the screen.
+
+It only affects PSP games and applications. The XMB and PS1 titles look the same with both.
+
+> [!NOTE]
+> `960x544` is experimental: not every game runs at full speed or looks right with it. It can be switched at any time while a game is running, but it is not saved. Every game starts in `480x272`.
+
 ## Graphics Filtering
 
 Applies graphical filters in the Vita/PSTV screen while the Adrenaline App is open.

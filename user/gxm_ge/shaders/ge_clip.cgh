@@ -1,0 +1,45 @@
+/*
+    Adrenaline
+    Copyright (C) 2026 shoui520
+
+    This program is free software: you can redistribute it and/or modify
+    it under the terms of the GNU General Public License as published by
+    the Free Software Foundation, either version 3 of the License, or
+    (at your option) any later version.
+
+    This program is distributed in the hope that it will be useful,
+    but WITHOUT ANY WARRANTY; without even the implied warranty of
+    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+    GNU General Public License for more details.
+
+    You should have received a copy of the GNU General Public License
+    along with this program.  If not, see <http://www.gnu.org/licenses/>.
+*/
+
+/*
+ * Pixel-exact PSP scissor for vertex shaders built with CLIP = 1.
+ *
+ * sceGxmSetRegionClip only works in whole 32x32 tiles, so a scissor box that does not sit on
+ * tile edges also needs user clip planes. Per axis, .x = s, .y = s * low edge and
+ * .z = s * high edge in normalized device coordinates, with s = sign of the viewport scale.
+ */
+
+#if CLIP
+uniform float4 uClipX;
+uniform float4 uClipY;
+
+  #define GE_CLIP_OUTPUTS \
+    float clip0 : CLP0; \
+    float clip1 : CLP1; \
+    float clip2 : CLP2; \
+    float clip3 : CLP3;
+
+  #define GE_CLIP_WRITE(o) \
+    o.clip0 = o.pos.x * uClipX.x - o.pos.w * uClipX.y; \
+    o.clip1 = o.pos.w * uClipX.z - o.pos.x * uClipX.x; \
+    o.clip2 = o.pos.y * uClipY.x - o.pos.w * uClipY.y; \
+    o.clip3 = o.pos.w * uClipY.z - o.pos.y * uClipY.x;
+#else
+  #define GE_CLIP_OUTPUTS
+  #define GE_CLIP_WRITE(o)
+#endif

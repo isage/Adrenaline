@@ -104,12 +104,62 @@ add_executable(adrenaline_user
   msfs.c
   menu.c
   states.c
+  savestate.c
   usb.c
   utils.c
   math_utils.c
+  gxm_ge/ge_shader_mgr.c
+  gxm_ge/ge_vfb.c
+  gxm_ge/ge_texcache.c
+  gxm_ge/ge_parser.c
+  gxm_ge/ge_renderer.c
+  gxm_ge/ge_state.c
+  gxm_ge/ge_debug.c
   lz4/lz4.c
   lodepng/lodepng.c
 )
+
+# Shaders of the GE renderer. There are no compiled ones in the source tree: they are built from Cg
+# with psp2cgc or vita3k-shacc, or come from a header that was built before.
+set(GE_SHADERS_HEADER "" CACHE FILEPATH "Compiled ge_shaders_gxp.h to use instead of a shader compiler")
+find_program(GE_SHADER_COMPILER NAMES psp2cgc psp2cgc.exe vita3k-shacc
+  DOC "psp2cgc or vita3k-shacc (https://github.com/shoui520/Vita3K-Shacc)")
+set(GE_SHACC_CONFIG "" CACHE STRING "Configs of vita3k-shacc, one for every job that may run at a time")
+
+set(GE_SHADERS_DIR ${CMAKE_CURRENT_BINARY_DIR}/gxm_ge)
+if(GE_SHADERS_HEADER)
+  configure_file(${GE_SHADERS_HEADER} ${GE_SHADERS_DIR}/ge_shaders_gxp.h COPYONLY)
+elseif(GE_SHADER_COMPILER)
+  find_package(Python3 REQUIRED COMPONENTS Interpreter)
+  set(GE_SHACC_ARGS "")
+  foreach(config ${GE_SHACC_CONFIG})
+    list(APPEND GE_SHACC_ARGS --shacc-config ${config})
+  endforeach()
+  file(GLOB GE_SHADER_SOURCES CONFIGURE_DEPENDS gxm_ge/shaders/*.cg gxm_ge/shaders/*.cgh)
+  add_custom_command(OUTPUT ${GE_SHADERS_DIR}/ge_shaders_gxp.h
+    COMMAND ${CMAKE_COMMAND} -E make_directory ${GE_SHADERS_DIR}
+    COMMAND Python3::Interpreter ${CMAKE_CURRENT_SOURCE_DIR}/gxm_ge/shaders/compile_shaders.py
+      --compiler ${GE_SHADER_COMPILER} ${GE_SHACC_ARGS} --cpp ${CMAKE_C_COMPILER}
+      --cache ${GE_SHADERS_DIR}/cache -o ${GE_SHADERS_DIR}/ge_shaders_gxp.h
+    DEPENDS gxm_ge/shaders/compile_shaders.py ${GE_SHADER_SOURCES}
+    WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
+    COMMENT "Compiling the shaders of the GE renderer"
+    VERBATIM
+  )
+else()
+  message(FATAL_ERROR "The GE renderer needs a shader compiler: set GE_SHADER_COMPILER to psp2cgc or "
+    "vita3k-shacc, or GE_SHADERS_HEADER to a compiled ge_shaders_gxp.h")
+endif()
+target_sources(adrenaline_user PRIVATE ${GE_SHADERS_DIR}/ge_shaders_gxp.h)
+target_include_directories(adrenaline_user PRIVATE ${GE_SHADERS_DIR})
+
+# Half floats for the uniforms. No automatic prefetching: vertices go to uncached memory
+set_source_files_properties(gxm_ge/ge_parser.c PROPERTIES
+  COMPILE_OPTIONS "-mfpu=neon-fp16;-mfp16-format=ieee;-fno-prefetch-loop-arrays"
+)
+
+option(GE_DEBUG_DRAWS "Log files and remote commands for debugging the GE renderer" OFF)
+target_compile_definitions(adrenaline_user PRIVATE GE_DEBUG_DRAWS=$<BOOL:${GE_DEBUG_DRAWS}>)
 
 add_dependencies(adrenaline_user libvita2dfbo)
 add_dependencies(adrenaline_user vitashadercollection)

@@ -1,0 +1,74 @@
+/*
+    Adrenaline
+    Copyright (C) 2026 shoui520
+
+    This program is free software: you can redistribute it and/or modify
+    it under the terms of the GNU General Public License as published by
+    the Free Software Foundation, either version 3 of the License, or
+    (at your option) any later version.
+
+    This program is distributed in the hope that it will be useful,
+    but WITHOUT ANY WARRANTY; without even the implied warranty of
+    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+    GNU General Public License for more details.
+
+    You should have received a copy of the GNU General Public License
+    along with this program.  If not, see <http://www.gnu.org/licenses/>.
+*/
+
+/*
+ * PSP GE Fast Textured Fragment Shader (sce_fp_psp2).
+ *
+ * ZERO ALU before tex2D(uTex, uv) -> SGX543 hardware pre-interpolated
+ * non-dependent texture fetch (massive fillrate win!).
+ * Handles TME=1, non-projective UV, TFUNC in {MODULATE(0), REPLACE(3)},
+ * TCC (RGB/RGBA), CD (1x/2x on primary + specular), separate specular,
+ * fog, and hardware 2*SRC_ALPHA scaling (uAlphaScale).
+ */
+
+struct GeFragIn {
+    float2 uv      : TEXCOORD0;
+    float4 col     : TEXCOORD1;
+    float4 specFog : TEXCOORD2;
+};
+
+uniform sampler2D uTex : TEXUNIT0;
+
+/* uModes: (isReplace, tcc, cdScale, fogEn) */
+uniform float4 uModes;
+/* uFogColor: (.rgb = fogColor, .w = sepSpec) */
+uniform float4 uFogColor;
+/* uAlphaScale: 1.0 (normal) or 2.0 (maps PSP 2*SRC_ALPHA to HW U8 blend!) */
+uniform float  uAlphaScale;
+
+half4 main(GeFragIn input) : COLOR
+{
+    half4 t = (half4)tex2D(uTex, input.uv);
+    half4 c = (half4)input.col;
+
+    if (uModes.x > 0.5f) {
+        c.rgb = t.rgb;
+        if (uModes.y > 0.5f) {
+            c.a = t.a;
+        }
+    } else {
+        c.rgb = c.rgb * t.rgb;
+        if (uModes.y > 0.5f) {
+            c.a = c.a * t.a;
+        }
+    }
+
+    half cd = (half)uModes.z;
+    if (uFogColor.w > 0.5f) {
+        c.rgb = clamp((c.rgb + (half3)input.specFog.rgb) * cd, (half)0.0h, (half)1.0h);
+    } else if (uModes.z > 1.5f) {
+        c.rgb = clamp(c.rgb * cd, (half)0.0h, (half)1.0h);
+    }
+
+    if (uModes.w > 0.5f) {
+        c.rgb = lerp((half3)uFogColor.rgb, c.rgb, clamp((half)input.specFog.w, (half)0.0h, (half)1.0h));
+    }
+
+    c.a = (uAlphaScale < 0.0f) ? (half)(-uAlphaScale) : min(c.a * (half)uAlphaScale, (half)1.0h);
+    return clamp(c, (half)0.0h, (half)1.0h);
+}

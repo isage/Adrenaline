@@ -1,0 +1,49 @@
+/*
+    Adrenaline
+    Copyright (C) 2026 shoui520
+
+    This program is free software: you can redistribute it and/or modify
+    it under the terms of the GNU General Public License as published by
+    the Free Software Foundation, either version 3 of the License, or
+    (at your option) any later version.
+
+    This program is distributed in the hope that it will be useful,
+    but WITHOUT ANY WARRANTY; without even the implied warranty of
+    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+    GNU General Public License for more details.
+
+    You should have received a copy of the GNU General Public License
+    along with this program.  If not, see <http://www.gnu.org/licenses/>.
+*/
+
+/*
+ * PSP alpha, colour and logic tests without integer uniforms.
+ *
+ * Converting uniforms to short and comparing them picks wrong results on SGX543 (LBP lost
+ * its vignette to a GREATER 0 alpha test that way). The CPU therefore describes each mask
+ * by two powers of two, "step" (its lowest bit) and "top" (twice its highest bit), so that
+ * value & mask becomes plain float maths. This is exact for any contiguous mask.
+ */
+
+static float3 psp_masked(float3 v, float3 step, float3 top)
+{
+    return fmod(floor(floor(v * 255.0f + 0.5f) / step) * step, top);
+}
+
+/* range: .x = lo, .y = hi, .z = invert;  mask: .x = step, .y = top */
+static bool psp_alpha_test(float a, float4 range, float4 mask)
+{
+    float av  = fmod(floor(floor(a * 255.0f + 0.5f) / mask.x) * mask.x, mask.y);
+    bool  hit = (av >= range.x) && (av <= range.y);
+
+    return (range.z > 0.5f) ? !hit : hit;
+}
+
+/* func: 0 = never, 1 = always, 2 = equal, 3 = not equal;  ref is already masked */
+static bool psp_color_test(float3 rgb, float func, float3 ref, float3 step, float3 top)
+{
+    float3 d  = abs(psp_masked(rgb, step, top) - ref);
+    bool   eq = max(max(d.r, d.g), d.b) < 0.5f;
+
+    return (func > 2.5f) ? !eq : ((func > 1.5f) ? eq : (func > 0.5f));
+}

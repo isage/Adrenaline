@@ -1,0 +1,76 @@
+/*
+    Adrenaline
+    Copyright (C) 2026 shoui520
+
+    This program is free software: you can redistribute it and/or modify
+    it under the terms of the GNU General Public License as published by
+    the Free Software Foundation, either version 3 of the License, or
+    (at your option) any later version.
+
+    This program is distributed in the hope that it will be useful,
+    but WITHOUT ANY WARRANTY; without even the implied warranty of
+    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+    GNU General Public License for more details.
+
+    You should have received a copy of the GNU General Public License
+    along with this program.  If not, see <http://www.gnu.org/licenses/>.
+*/
+
+/*
+ * PSP GE Through-Mode (2D) Vertex Shader (sce_vp_psp2).
+ *
+ * All GE vertex shaders share identical TEXCOORD0/1/2 varying layout so any
+ * fragment program can pair with any vertex program without re-patching:
+ *   TEXCOORD0 : float3 (u, v, q=1.0)
+ *   TEXCOORD1 : float4 primary RGBA (FP32 — avoids SGX543 U8 COLOR0 drift!)
+ *   TEXCOORD2 : float4 (spec.rgb, fogFactor)
+ */
+
+#include "ge_clip.cgh"
+
+struct GeVertIn {
+    float3 pos : POSITION;
+    float2 uv  : TEXCOORD0;
+    float4 col : COLOR0;
+};
+
+struct GeVertOut {
+    float4 pos     : POSITION;
+    float3 texProj : TEXCOORD0;
+    float4 col     : TEXCOORD1;
+    float4 specFog : TEXCOORD2;
+    GE_CLIP_OUTPUTS
+};
+
+/* uScreen: (2.0/psp_w, 2.0/psp_h, z_enable, 0.0) */
+uniform float4 uScreen;
+/* uUvScaleOff: (rtt_sx/tex_w, rtt_sy/tex_h, 0.0, 0.0) */
+uniform float4 uUvScaleOff;
+
+GeVertOut main(GeVertIn input)
+{
+    GeVertOut o;
+
+    float sx = input.pos.x * uScreen.x - 1.0f;
+    float sy = 1.0f - input.pos.y * uScreen.y;
+
+    /*
+     * PSP hardware disables clipping & depth-range test in Through Mode.
+     * Viewport sets zOffset=0.5, zScale=+1.0 with Forward-Z (z_gxm = 1.0 - z_psp),
+     * so sz = 0.5 - z_psp stays strictly inside [-0.5, +0.5] and writes exact
+     * 1.0 - z_psp in [0.0, 1.0] to the DF32_S8 depth buffer.
+     */
+    float sz = 0.0f;
+    if (uScreen.z > 0.5f) {
+        sz = 0.5f - clamp(input.pos.z * (1.0f / 65535.0f), 0.0f, 1.0f);
+    }
+
+    o.pos     = float4(sx, sy, sz, 1.0f);
+    o.texProj = float3(input.uv.x * uUvScaleOff.x,
+                       input.uv.y * uUvScaleOff.y,
+                       1.0f);
+    o.col     = input.col;
+    o.specFog = float4(0.0f, 0.0f, 0.0f, 1.0f);
+    GE_CLIP_WRITE(o)
+    return o;
+}

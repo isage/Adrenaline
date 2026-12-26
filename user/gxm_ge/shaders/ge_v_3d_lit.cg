@@ -1,0 +1,222 @@
+/*
+    Adrenaline
+    Copyright (C) 2026 shoui520
+
+    This program is free software: you can redistribute it and/or modify
+    it under the terms of the GNU General Public License as published by
+    the Free Software Foundation, either version 3 of the License, or
+    (at your option) any later version.
+
+    This program is distributed in the hope that it will be useful,
+    but WITHOUT ANY WARRANTY; without even the implied warranty of
+    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+    GNU General Public License for more details.
+
+    You should have received a copy of the GNU General Public License
+    along with this program.  If not, see <http://www.gnu.org/licenses/>.
+*/
+
+/*
+ * PSP GE 3D Lit + TexGen Vertex Shader (sce_vp_psp2).
+ *
+ * Used for point/spot lights, powered diffuse and hardware TexGen (tmap == 1 / 2).
+ * Implements exact PSP Hardware Manual Ch. 9 lighting:
+ *   - Global Ambient Alpha: A = clamp(ALA * MAA, 0, 1) (Eq. 9-9 / 9-10)
+ *   - Spotlight cutoff (Ch. 9.2.3)
+ *   - Separate specular color (LMODE=1) via FP32 TEXCOORD2
+ *
+ * The lighting maths has no branches, like ge_v_3d_lit_dir.cg. A version that picked
+ * light types at run time turned meshes black (Kratos next to a point light).
+ *
+ * compile_shaders.py builds one program per texture coordinate source (TGSRC) and per
+ * light count (NL: 0 = lighting off, else room for 1, 2 or 4 enabled lights). Picking
+ * the source from a uniform at run time sampled Nanoha's faces through their normals:
+ *
+ *   TGSRC 0 = vertex UV             (tmap 0)
+ *         1 = matrix * position     (tmap 1, projection source 0)
+ *         2 = matrix * vertex UV    (tmap 1, projection source 1)
+ *         3 = matrix * unit normal  (tmap 1, projection source 2)
+ *         4 = matrix * normal       (tmap 1, projection source 3)
+ *         5 = environment map       (tmap 2)
+ */
+
+#ifndef CLIP
+  #define CLIP 0
+#endif
+#ifndef TGSRC
+#define TGSRC 0
+#endif
+#ifndef NL
+#define NL 4
+#endif
+
+#include "ge_clip.cgh"
+
+struct GeVertIn {
+    float3 pos : POSITION;
+    float3 nrm : NORMAL;
+    float2 uv  : TEXCOORD0;
+    float4 col : COLOR0;
+};
+
+struct GeVertOut {
+    float4 pos     : POSITION;
+    float3 texProj : TEXCOORD0;
+    float4 col     : TEXCOORD1;
+    float4 specFog : TEXCOORD2;
+    GE_CLIP_OUTPUTS
+};
+
+uniform float4x4 uWorldView;
+uniform float4x4 uProj;
+uniform float4x4 uTexMtx;
+
+uniform float4 uUvScaleOff;
+/* uFlags: (lmodeSepSpec, cmatMask, fogEn, zRemapEn) */
+uniform float4 uFlags;
+uniform float4 uFogParams;
+uniform float4 uZRemap;
+
+#if NL > 0
+uniform half4  uGlobalAmb;      /* .rgb = ALC, .a = ALA */
+uniform half4  uMatAmbient;     /* .rgb = AMC, .a = AMA */
+uniform half4  uMatEmissive;    /* .rgb = EMC */
+uniform half4  uMatDiffuse;     /* .rgb = DMC */
+uniform float4 uMatSpecular;    /* .rgb = SMC, .a = SPOW */
+
+/* The enabled lights are packed into the leading slots; unused slots are black */
+uniform float4 uLightPos[4];    /* .xyz = view-space pos/dir, .w = 1 for point & spot, else 0 */
+uniform float4 uLightAtt[4];    /* .xyz = const/lin/quad (1, 0, 0 if directional), .w = spotExp */
+uniform float4 uLightDir[4];    /* .xyz = unit view-space spot dir, .w = spot cutoff (-2 = none) */
+uniform half4  uLightAmb[4];    /* .rgb = ambient color */
+uniform half4  uLightDiff[4];   /* .rgb = diffuse color, .w = 1 for powered diffuse */
+uniform half4  uLightSpec[4];   /* .rgb = specular color (black unless the light emits it) */
+
+static float safe_pow(float x, float e)
+{
+    return exp2(min(log2(max(x, 1e-6f)) * e, 0.0f)) * step(1e-6f, x);
+}
+
+static void eval_light(
+    float3 viewPos, float3 viewNrm, half3 matAmb, half3 matDif, half3 matSpc, float shine,
+    float4 lpos, float4 latt, float4 ldir, half4 lamb, half4 ldiff, half4 lspec,
+    inout float3 lightSum, inout float3 specSum)
+{
+    float3 toL  = lpos.xyz - viewPos * lpos.w;
+    float  d2   = max(dot(toL, toL), 1e-12f);
+    float  invD = rsqrt(d2);
+    float  dist = d2 * invD;
+    float3 L    = toL * invD;
+
+    float denom = latt.x + latt.y * dist + latt.z * d2;
+    float att   = min(1.0f / max(denom, 1e-6f), 1.0f) * step(0.0f, denom);
+
+    float spotDot = -dot(L, ldir.xyz);
+    att *= step(ldir.w, spotDot) * exp2(min(log2(max(spotDot, 1e-6f)) * latt.w, 0.0f));
+
+    float ndotl = clamp(dot(viewNrm, L), 0.0f, 1.0f);
+    float diff  = lerp(ndotl, safe_pow(ndotl, shine), (float)ldiff.w);
+    lightSum += ((float3)(lamb.rgb * matAmb) + (float3)(ldiff.rgb * matDif) * diff) * att;
+
+    /* PSP uses a fixed infinite viewer E = (0, 0, 1) in view space */
+    float3 hv    = L + float3(0.0f, 0.0f, 1.0f);
+    float  h2    = max(dot(hv, hv), 1e-12f);
+    float  ndoth = clamp(dot(viewNrm, hv * rsqrt(h2)), 0.0f, 1.0f);
+    specSum += (float3)(lspec.rgb * matSpc) * (safe_pow(ndoth, shine) * step(1e-6f, ndotl) * att);
+}
+
+#define EVAL_LIGHT(i) \
+    eval_light(viewPos.xyz, viewNrm, matAmb, matDif, matSpc, shine, \
+               uLightPos[i], uLightAtt[i], uLightDir[i], \
+               uLightAmb[i], uLightDiff[i], uLightSpec[i], lightSum, specSum)
+#endif
+
+GeVertOut main(GeVertIn input)
+{
+    GeVertOut o;
+
+    float4 viewPos = mul(float4(input.pos, 1.0f), uWorldView);
+    float4 clipPos = mul(viewPos, uProj);
+
+    if (uFlags.w > 0.5f) {
+        clipPos.z = clipPos.z * uZRemap.x + clipPos.w * uZRemap.y;
+    }
+
+    float3 viewNrm = mul(float4(input.nrm, 0.0f), uWorldView).xyz;
+    float  nlen2   = dot(viewNrm, viewNrm);
+    viewNrm = viewNrm * (rsqrt(max(nlen2, 1e-12f)) * step(1e-12f, nlen2));
+
+    float4 outCol  = input.col;
+    float3 outSpec = float3(0.0f, 0.0f, 0.0f);
+
+#if NL > 0
+    float cmat   = uFlags.y;
+    float useSpc = step(3.5f, cmat); cmat -= useSpc * 4.0f;
+    float useDif = step(1.5f, cmat); cmat -= useDif * 2.0f;
+    float useAmb = step(0.5f, cmat);
+    half3 vcol   = (half3)input.col.rgb;
+    half3 matAmb = lerp(uMatAmbient.rgb, vcol, (half)useAmb);
+    half  matAlp = lerp(uMatAmbient.a, (half)input.col.a, (half)useAmb);
+    half3 matDif = lerp(uMatDiffuse.rgb, vcol, (half)useDif);
+    half3 matSpc = lerp((half3)uMatSpecular.rgb, vcol, (half)useSpc);
+    float shine  = clamp(uMatSpecular.w, 0.0f, 1024.0f);
+
+    float3 lightSum = (float3)(uMatEmissive.rgb + uGlobalAmb.rgb * matAmb);
+    float3 specSum  = float3(0.0f, 0.0f, 0.0f);
+
+    EVAL_LIGHT(0);
+  #if NL > 1
+    EVAL_LIGHT(1);
+  #endif
+  #if NL > 2
+    EVAL_LIGHT(2);
+    EVAL_LIGHT(3);
+  #endif
+
+    float sep = uFlags.x;
+    outCol  = float4(clamp(lightSum + specSum * (1.0f - sep), 0.0f, 1.0f),
+                     clamp((float)(uGlobalAmb.a * matAlp), 0.0f, 1.0f));
+    outSpec = clamp(specSum * sep, 0.0f, 1.0f);
+#endif
+
+    /* Texture coordinates: one source per compiled program (see TGSRC above) */
+    float3 uvq;
+
+#if TGSRC == 0
+    uvq = float3(input.uv.x * uUvScaleOff.x + uUvScaleOff.z,
+                 input.uv.y * uUvScaleOff.y + uUvScaleOff.w,
+                 1.0f);
+#elif TGSRC == 5
+    float3 t = mul(float4(viewNrm, 0.0f), uTexMtx).xyz;
+    uvq = float3((0.5f * t.x + 0.5f) * uUvScaleOff.x,
+                 (0.5f * t.y + 0.5f) * uUvScaleOff.y,
+                 1.0f);
+#else
+  #if TGSRC == 1
+    float4 srcVec = float4(input.pos, 1.0f);
+  #elif TGSRC == 2
+    /* z = 1 keeps q = 1 for texture matrices built from a 4x4 identity */
+    float4 srcVec = float4(input.uv.x, input.uv.y, 1.0f, 1.0f);
+  #elif TGSRC == 3
+    float  nl     = dot(input.nrm, input.nrm);
+    float4 srcVec = float4((nl > 1e-12f) ? (input.nrm * rsqrt(nl)) : float3(0.0f, 0.0f, 1.0f), 1.0f);
+  #else
+    float4 srcVec = float4(input.nrm, 1.0f);
+  #endif
+    float4 t = mul(srcVec, uTexMtx);
+    float  q = (abs(t.z) > 1e-5f) ? t.z : 1.0f;
+    uvq = float3(t.x * uUvScaleOff.x, t.y * uUvScaleOff.y, q);
+#endif
+
+    float fog = 1.0f;
+    if (uFlags.z > 0.5f) {
+        fog = clamp((viewPos.z + uFogParams.x) * uFogParams.y, 0.0f, 1.0f);
+    }
+
+    o.pos     = clipPos;
+    o.texProj = uvq;
+    o.col     = outCol;
+    o.specFog = float4(outSpec, fog);
+    GE_CLIP_WRITE(o)
+    return o;
+}

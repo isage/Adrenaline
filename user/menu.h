@@ -63,6 +63,7 @@ enum Colors {
 #define WINDOW_COLOR COLOR_ALPHA(BLACK, 0xAF)
 
 #define FONT_SIZE 1.0f
+#define NOTE_FONT_SIZE 0.9f
 #define FONT_Y_SPACE 23.0f
 
 #define FONT_Y_LINE(y) (40.0f + (y) * FONT_Y_SPACE)
@@ -102,6 +103,11 @@ extern vita2d_pgf *font;
 extern int language, enter_button, date_format, time_format;
 extern int menu_open;
 
+// Priority of the AdrenalineDraw thread, normally and while it shows 960x544 frames of the GE renderer
+#define DRAW_PRIORITY 0xA0
+#define DRAW_PRIORITY_NATIVE 0x62
+
+int EnterAdrenalineMenu(void);
 int ExitAdrenalineMenu(void);
 
 int AdrenalineDraw(SceSize args, void *argp);
