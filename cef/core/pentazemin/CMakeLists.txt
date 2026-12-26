@@ -7,6 +7,7 @@ add_cef_prx(pentazemin
     src/modpatches.c
     src/io_patch.c
     src/adrenaline.c
+    src/ge_bridge.c
     src/init_patch.c
     src/power_patch.c
     src/LflashFatfmt.c

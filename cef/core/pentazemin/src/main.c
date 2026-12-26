@@ -32,6 +32,7 @@
 #include "../bits/ttystdio.h"
 #include "adrenaline.h"
 #include "externs.h"
+#include "ge_bridge.h"
 #include "modulepatches.h"
 
 PSP_MODULE_INFO("Pentazemin", 0x1007, 1, 0);
@@ -90,6 +91,8 @@ static void PentazeminOnSystemBooted(void) {
 
 static int PentazeminOnModuleStart(SceModule *mod) {
     char *modname = mod->modname;
+
+    patchGeBridgeModules(mod);
 
     if (strcmp(modname, "sceLowIO_Driver") == 0) {
         // Protect pops memory
@@ -181,6 +184,7 @@ int module_start(SceSize args, void *argp) {
 
     // initialize Adrenaline Layer
     initAdrenaline();
+    initGeBridge();
 
     // Register Module Start Handler
     previous = sctrlHENSetStartModuleHandler(PentazeminOnModuleStart);
