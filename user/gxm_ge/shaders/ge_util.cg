@@ -1,0 +1,92 @@
+/*
+    Adrenaline
+    Copyright (C) 2026 shoui520
+
+    This program is free software: you can redistribute it and/or modify
+    it under the terms of the GNU General Public License as published by
+    the Free Software Foundation, either version 3 of the License, or
+    (at your option) any later version.
+
+    This program is distributed in the hope that it will be useful,
+    but WITHOUT ANY WARRANTY; without even the implied warranty of
+    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+    GNU General Public License for more details.
+
+    You should have received a copy of the GNU General Public License
+    along with this program.  If not, see <http://www.gnu.org/licenses/>.
+*/
+
+/*
+ * PSP GE CMODE Clear & Fullscreen Blit Shaders (sce_vp_psp2 / sce_fp_psp2).
+ */
+
+struct ClearIn {
+    float3 pos : POSITION;
+    float4 col : COLOR0;
+};
+
+struct ClearOut {
+    float4 pos : POSITION;
+    float4 col : TEXCOORD0;
+};
+
+uniform float4 uScreen;
+
+ClearOut clear_vs(ClearIn input)
+{
+    ClearOut o;
+    /*
+     * Viewport sets zOffset=0.5, zScale=1.0 so z in [-0.5, +0.5] stays
+     * strictly inside [-1, +1] clip bounds and writes exact [0.0, 1.0].
+     */
+    o.pos = float4(input.pos.x * uScreen.x - 1.0f,
+                   1.0f - input.pos.y * uScreen.y,
+                   clamp(input.pos.z * (1.0f / 65535.0f), 0.0f, 1.0f) - 0.5f,
+                   1.0f);
+    o.col = input.col;
+    return o;
+}
+
+float4 clear_fs(float4 col : TEXCOORD0) : COLOR
+{
+    return col;
+}
+
+struct BlitIn {
+    float2 pos : POSITION;
+    float2 uv  : TEXCOORD0;
+};
+
+struct BlitOut {
+    float4 pos : POSITION;
+    float2 uv  : TEXCOORD0;
+};
+
+uniform sampler2D uBlitTex : TEXUNIT0;
+
+BlitOut blit_vs(BlitIn input)
+{
+    BlitOut o;
+    o.pos = float4(input.pos.x, input.pos.y, 0.0f, 1.0f);
+    o.uv  = input.uv;
+    return o;
+}
+
+float4 blit_fs(float2 uv : TEXCOORD0) : COLOR
+{
+    return tex2D(uBlitTex, uv);
+}
+
+/* Look up part of a 16-bit picture in a palette, see KIND 11 in ge_f_var.cg */
+uniform sampler2D uLookupPal : TEXUNIT1;
+uniform float4    uPart;        /* .xy = size of the part */
+uniform float4    uSteps;       /* .xyz = steps per channel, .w = guard against rounding */
+uniform float4    uToPal;       /* .xyz = value to palette coordinate, .w = half a step */
+
+half4 lookup_fs(float2 uv : TEXCOORD0) : COLOR
+{
+    float3 p = tex2D<float4>(uBlitTex, uv * uPart.xy).rgb;
+    float3 q = floor(p * uSteps.xyz + uSteps.w);
+
+    return tex2D<half4>(uLookupPal, float2(frac(dot(q, uToPal.xyz) + uToPal.w), 0.5f));
+}

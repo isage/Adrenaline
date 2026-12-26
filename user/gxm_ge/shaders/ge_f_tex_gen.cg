@@ -1,0 +1,83 @@
+/*
+    Adrenaline
+    Copyright (C) 2026 shoui520
+
+    This program is free software: you can redistribute it and/or modify
+    it under the terms of the GNU General Public License as published by
+    the Free Software Foundation, either version 3 of the License, or
+    (at your option) any later version.
+
+    This program is distributed in the hope that it will be useful,
+    but WITHOUT ANY WARRANTY; without even the implied warranty of
+    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+    GNU General Public License for more details.
+
+    You should have received a copy of the GNU General Public License
+    along with this program.  If not, see <http://www.gnu.org/licenses/>.
+*/
+
+/*
+ * PSP GE General Textured Fragment Shader (sce_fp_psp2, zero discard).
+ *
+ * Handles all 5 PSP TFUNCs (MODULATE/DECAL/BLEND/REPLACE/ADD), projective UV,
+ * TCC (RGB/RGBA), CD (1x/2x on primary + specular), separate specular, fog,
+ * and hardware 2*SRC_ALPHA scaling (uFogColor.w).
+ *
+ * Modes are compared as floats: converting them to short picked the wrong TFUNC on
+ * real hardware (GoW's REPLACE shadow projection turned the whole floor black).
+ */
+
+struct GeFragIn {
+    float3 texProj : TEXCOORD0;
+    float4 col     : TEXCOORD1;
+    float4 specFog : TEXCOORD2;
+};
+
+uniform sampler2D uTex : TEXUNIT0;
+
+/* uTexEnv: (.rgb = TEC, .w = cdScale 1.0 or 2.0) */
+uniform float4 uTexEnv;
+/* uModes: (tfunc 0..4, tcc 0/1, fogEn 0/1, sepSpec 0/1) */
+uniform float4 uModes;
+/* uFogColor: (.rgb = fogColor, .w = alphaScale 1.0 or 2.0) */
+uniform float4 uFogColor;
+
+float4 main(GeFragIn input) : COLOR
+{
+    float2 uv = input.texProj.xy / max(input.texProj.z, 1e-5f);
+    float4 t  = tex2D(uTex, uv);
+    float4 c  = input.col;
+
+    float tf  = uModes.x;
+    bool  tcc = (uModes.y > 0.5f);
+
+    if (tf == 0.0f) {
+        c.rgb = c.rgb * t.rgb;
+        if (tcc) c.a = c.a * t.a;
+    } else if (tf == 1.0f) {
+        c.rgb = tcc ? lerp(c.rgb, t.rgb, t.a) : t.rgb;
+    } else if (tf == 2.0f) {
+        c.rgb = lerp(c.rgb, uTexEnv.rgb, t.rgb);
+        if (tcc) c.a = c.a * t.a;
+    } else if (tf == 3.0f) {
+        c.rgb = t.rgb;
+        if (tcc) c.a = t.a;
+    } else {
+        c.rgb = clamp(c.rgb + t.rgb, 0.0f, 1.0f);
+        if (tcc) c.a = c.a * t.a;
+    }
+
+    float cd = uTexEnv.w;
+    if (uModes.w > 0.5f) {
+        c.rgb = clamp((c.rgb + input.specFog.rgb) * cd, 0.0f, 1.0f);
+    } else if (cd > 1.5f) {
+        c.rgb = clamp(c.rgb * cd, 0.0f, 1.0f);
+    }
+
+    if (uModes.z > 0.5f) {
+        c.rgb = lerp(uFogColor.rgb, c.rgb, clamp(input.specFog.w, 0.0f, 1.0f));
+    }
+
+    c.a = (uFogColor.w < 0.0f) ? (-uFogColor.w) : min(c.a * uFogColor.w, 1.0f);
+    return clamp(c, 0.0f, 1.0f);
+}

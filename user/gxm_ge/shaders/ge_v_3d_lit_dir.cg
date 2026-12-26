@@ -1,0 +1,157 @@
+/*
+    Adrenaline
+    Copyright (C) 2026 shoui520
+
+    This program is free software: you can redistribute it and/or modify
+    it under the terms of the GNU General Public License as published by
+    the Free Software Foundation, either version 3 of the License, or
+    (at your option) any later version.
+
+    This program is distributed in the hope that it will be useful,
+    but WITHOUT ANY WARRANTY; without even the implied warranty of
+    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+    GNU General Public License for more details.
+
+    You should have received a copy of the GNU General Public License
+    along with this program.  If not, see <http://www.gnu.org/licenses/>.
+*/
+
+/*
+ * PSP GE Fast 3D Directional-Lit Vertex Shader (sce_vp_psp2, tmap == 0, parallel mode).
+ *
+ * Handles all 3D lit draws where tmap == 0 and all enabled lights are directional
+ * (including lmask == 0). compile_shaders.py builds one program per active light count
+ * (NL = 0..4, lights packed on CPU) with and without specular (SPEC), so vertices only
+ * pay for the lights PSP state really enables. Branchless light evaluation with half3 color accumulators
+ * keeps temp regs low so psp2cgc compiles in PARALLEL mode (flags & 2 == 0, brefs == 0).
+ */
+
+#ifndef NL
+#define NL 4
+#endif
+#ifndef SPEC
+#define SPEC 1
+#endif
+
+struct GeVertIn {
+    float3 pos : POSITION;
+    float3 nrm : NORMAL;
+    float2 uv  : TEXCOORD0;
+    float4 col : COLOR0;
+};
+
+struct GeVertOut {
+    float4 pos     : POSITION;
+    float3 texProj : TEXCOORD0;
+    float4 col     : TEXCOORD1;
+    float4 specFog : TEXCOORD2;
+};
+
+uniform float4x4 uWorldView;
+uniform float4x4 uProj;
+uniform float4   uUvScaleOff;
+/* uFlags: (lmodeSepSpec, cmatMask, fogEn, zRemapEn) */
+uniform float4   uFlags;
+uniform float4   uFogParams;
+uniform float4   uZRemap;
+
+uniform half4    uGlobalAmb;    /* .rgb = ALC, .a = ALA */
+uniform half4    uMatAmbient;   /* .rgb = AMC, .a = AMA */
+uniform half4    uMatEmissive;  /* .rgb = EMC */
+uniform half4    uMatDiffuse;   /* .rgb = DMC */
+uniform float4   uMatSpecular;  /* .rgb = SMC, .a = SPOW */
+
+/* Pre-normalized view-space light direction (.xyz) and compMode (.w: 0=diff,1=spec,2=powDiff) */
+uniform float4   uLightPos[4];
+/* The first NL slots hold the enabled lights; unused slots are zeroed on CPU */
+uniform half4    uLightAmb[4];
+uniform half4    uLightDiff[4];
+uniform half4    uLightSpec[4];
+
+static void eval_dir_light(
+    float3 viewNrm, half3 matAmb, half3 matDif, half3 matSpc, float shine,
+    float4 lpos, half4 lamb, half4 ldiff, half4 lspec,
+    inout half3 lightSum, inout half3 specSum)
+{
+    float3 L     = lpos.xyz;
+    float  ndotl = clamp(dot(viewNrm, L), 0.0f, 1.0f);
+
+    lightSum += lamb.rgb * matAmb + ldiff.rgb * matDif * (half)ndotl;
+
+#if SPEC
+    /* Specular ONLY when cmode == 1 (lspec.rgb is zeroed on CPU for cmode == 0!) */
+    float3 hv    = L + float3(0.0f, 0.0f, 1.0f);
+    float  h2    = max(dot(hv, hv), 1e-12f);
+    float  ndoth = clamp(dot(viewNrm, hv * rsqrt(h2)), 0.0f, 1.0f);
+    float  sf    = exp2(min(log2(max(ndoth, 1e-6f)) * shine, 0.0f)) * step(1e-6f, ndotl) * step(1e-6f, ndoth);
+    specSum += lspec.rgb * matSpc * (half)sf;
+#endif
+}
+
+GeVertOut main(GeVertIn input)
+{
+    GeVertOut o;
+
+    float4 viewPos = mul(float4(input.pos, 1.0f), uWorldView);
+    float4 clipPos = mul(viewPos, uProj);
+
+    if (uFlags.w > 0.5f) {
+        clipPos.z = clipPos.z * uZRemap.x + clipPos.w * uZRemap.y;
+    }
+
+    float3 viewNrm = mul(float4(input.nrm, 0.0f), uWorldView).xyz;
+    float  nlen2   = dot(viewNrm, viewNrm);
+    float  hasN    = step(1e-12f, nlen2);
+    viewNrm = viewNrm * (rsqrt(max(nlen2, 1e-12f)) * hasN);
+
+    float cmat   = uFlags.y;
+    float useSpc = step(3.5f, cmat); cmat -= useSpc * 4.0f;
+    float useDif = step(1.5f, cmat); cmat -= useDif * 2.0f;
+    float useAmb = step(0.5f, cmat);
+    half3 vcol   = (half3)input.col.rgb;
+    half3 matAmb = lerp(uMatAmbient.rgb, vcol, (half)useAmb);
+    half  matAlp = lerp(uMatAmbient.a, (half)input.col.a, (half)useAmb);
+    half3 matDif = lerp(uMatDiffuse.rgb, vcol, (half)useDif);
+    half3 matSpc = lerp((half3)uMatSpecular.rgb, vcol, (half)useSpc);
+    float shine  = clamp(uMatSpecular.w, 0.0f, 1024.0f);
+
+    half3 lightSum = uMatEmissive.rgb + uGlobalAmb.rgb * matAmb;
+    half3 specSum  = half3(0.0h, 0.0h, 0.0h);
+
+#if NL > 0
+    eval_dir_light(viewNrm, matAmb, matDif, matSpc, shine,
+                   uLightPos[0], uLightAmb[0], uLightDiff[0], uLightSpec[0],
+                   lightSum, specSum);
+#endif
+#if NL > 1
+    eval_dir_light(viewNrm, matAmb, matDif, matSpc, shine,
+                   uLightPos[1], uLightAmb[1], uLightDiff[1], uLightSpec[1],
+                   lightSum, specSum);
+#endif
+#if NL > 2
+    eval_dir_light(viewNrm, matAmb, matDif, matSpc, shine,
+                   uLightPos[2], uLightAmb[2], uLightDiff[2], uLightSpec[2],
+                   lightSum, specSum);
+#endif
+#if NL > 3
+    eval_dir_light(viewNrm, matAmb, matDif, matSpc, shine,
+                   uLightPos[3], uLightAmb[3], uLightDiff[3], uLightSpec[3],
+                   lightSum, specSum);
+#endif
+
+    float  outAlpha = clamp((float)(uGlobalAmb.a * matAlp), 0.0f, 1.0f);
+    float  sep      = uFlags.x;
+    float3 primCol  = clamp((float3)lightSum + (float3)specSum * (1.0f - sep), 0.0f, 1.0f);
+    float3 outSpec  = clamp((float3)specSum * sep, 0.0f, 1.0f);
+
+    float fogVal = clamp((viewPos.z + uFogParams.x) * uFogParams.y, 0.0f, 1.0f);
+    float fog    = lerp(1.0f, fogVal, uFlags.z);
+
+    o.pos     = clipPos;
+    o.texProj = float3(input.uv.x * uUvScaleOff.x + uUvScaleOff.z,
+                       input.uv.y * uUvScaleOff.y + uUvScaleOff.w,
+                       1.0f);
+    o.col     = float4(primCol, outAlpha);
+    o.specFog = float4(outSpec, fog);
+    return o;
+}

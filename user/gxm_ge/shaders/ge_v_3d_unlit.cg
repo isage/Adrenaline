@@ -1,0 +1,69 @@
+/*
+    Adrenaline
+    Copyright (C) 2026 shoui520
+
+    This program is free software: you can redistribute it and/or modify
+    it under the terms of the GNU General Public License as published by
+    the Free Software Foundation, either version 3 of the License, or
+    (at your option) any later version.
+
+    This program is distributed in the hope that it will be useful,
+    but WITHOUT ANY WARRANTY; without even the implied warranty of
+    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+    GNU General Public License for more details.
+
+    You should have received a copy of the GNU General Public License
+    along with this program.  If not, see <http://www.gnu.org/licenses/>.
+*/
+
+/*
+ * PSP GE Fast 3D Unlit Vertex Shader (sce_vp_psp2, tmap == 0, parallel mode).
+ *
+ * Handles standard 3D unlit geometry with world-view + projection transform,
+ * UV scale/offset, linear fog, and exact PSP MINZ/MAXZ Z-clip remapping.
+ */
+
+struct GeVertIn {
+    float3 pos : POSITION;
+    float2 uv  : TEXCOORD0;
+    float4 col : COLOR0;
+};
+
+struct GeVertOut {
+    float4 pos     : POSITION;
+    float3 texProj : TEXCOORD0;
+    float4 col     : TEXCOORD1;
+    float4 specFog : TEXCOORD2;
+};
+
+uniform float4x4 uWorldView;
+uniform float4x4 uProj;
+uniform float4   uUvScaleOff;   /* (us*rsx, vs*rsy, uo*rsx, vo*rsy) */
+uniform float4   uFlags;        /* (0, 0, fogEn, zRemapEn) */
+uniform float4   uFogParams;    /* (fog1, fog2, 0, 0) */
+uniform float4   uZRemap;       /* (zMul, zAdd, 0, 0) */
+
+GeVertOut main(GeVertIn input)
+{
+    GeVertOut o;
+
+    float4 viewPos = mul(float4(input.pos, 1.0f), uWorldView);
+    float4 clipPos = mul(viewPos, uProj);
+
+    if (uFlags.w > 0.5f) {
+        clipPos.z = clipPos.z * uZRemap.x + clipPos.w * uZRemap.y;
+    }
+
+    float fog = 1.0f;
+    if (uFlags.z > 0.5f) {
+        fog = clamp((viewPos.z + uFogParams.x) * uFogParams.y, 0.0f, 1.0f);
+    }
+
+    o.pos     = clipPos;
+    o.texProj = float3(input.uv.x * uUvScaleOff.x + uUvScaleOff.z,
+                       input.uv.y * uUvScaleOff.y + uUvScaleOff.w,
+                       1.0f);
+    o.col     = input.col;
+    o.specFog = float4(0.0f, 0.0f, 0.0f, fog);
+    return o;
+}

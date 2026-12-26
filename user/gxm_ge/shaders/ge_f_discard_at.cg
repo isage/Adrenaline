@@ -1,0 +1,104 @@
+/*
+    Adrenaline
+    Copyright (C) 2026 shoui520
+
+    This program is free software: you can redistribute it and/or modify
+    it under the terms of the GNU General Public License as published by
+    the Free Software Foundation, either version 3 of the License, or
+    (at your option) any later version.
+
+    This program is distributed in the hope that it will be useful,
+    but WITHOUT ANY WARRANTY; without even the implied warranty of
+    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+    GNU General Public License for more details.
+
+    You should have received a copy of the GNU General Public License
+    along with this program.  If not, see <http://www.gnu.org/licenses/>.
+*/
+
+/*
+ * PSP GE Cutout Alpha/Color-Test Fragment Shader (uses discard -> PASS_TYPE_DISCARD).
+ *
+ * Used ONLY for unblended (ABE=0) or Z/stencil-writing cutout geometry.
+ * Receives FP32 primary color via TEXCOORD1 (eliminates U8 COLOR0 Moire specks).
+ * Applies uColorRef.w alphaScale (1.0 or 2.0) AFTER alpha test.
+ */
+
+#include "ge_tests.cgh"
+
+struct GeFragIn {
+    float3 texProj : TEXCOORD0;
+    float4 col     : TEXCOORD1;
+    float4 specFog : TEXCOORD2;
+};
+
+uniform sampler2D uTex : TEXUNIT0;
+
+uniform float4 uTexEnv;
+uniform float4 uModes;
+uniform float4 uAlphaTest;  /* .x = lo, .y = hi, .z = invert (masked 0..255 range) */
+uniform float4 uAlphaMask;  /* .x = step, .y = top (see ge_tests.cgh) */
+uniform float4 uColorTest;
+uniform float4 uColorRef;   /* .rgb = CREF & CMSK, .w = alphaScale (1.0 or 2.0) */
+uniform float4 uColorStep;
+uniform float4 uColorTop;
+uniform float4 uFogColor;
+
+float4 main(GeFragIn input) : COLOR
+{
+    float4 c  = input.col;
+    float2 uv = (uModes.w > 0.5f)
+              ? (input.texProj.xy / max(input.texProj.z, 1e-5f))
+              : input.texProj.xy;
+    float4 t  = tex2D(uTex, uv);
+
+    if (uModes.x > 0.5f) {
+        float tf  = uModes.y;
+        bool  tcc = (uModes.z > 0.5f);
+
+        if (tf == 0.0f) {
+            c.rgb = c.rgb * t.rgb;
+            if (tcc) c.a = c.a * t.a;
+        } else if (tf == 1.0f) {
+            c.rgb = tcc ? lerp(c.rgb, t.rgb, t.a) : t.rgb;
+        } else if (tf == 2.0f) {
+            c.rgb = lerp(c.rgb, uTexEnv.rgb, t.rgb);
+            if (tcc) c.a = c.a * t.a;
+        } else if (tf == 3.0f) {
+            c.rgb = t.rgb;
+            if (tcc) c.a = t.a;
+        } else {
+            c.rgb = clamp(c.rgb + t.rgb, 0.0f, 1.0f);
+            if (tcc) c.a = c.a * t.a;
+        }
+    }
+
+    float cd = uTexEnv.w;
+    if (uColorTest.w > 0.5f) {
+        c.rgb = clamp((c.rgb + input.specFog.rgb) * cd, 0.0f, 1.0f);
+    } else if (cd > 1.5f) {
+        c.rgb = clamp(c.rgb * cd, 0.0f, 1.0f);
+    }
+
+    if (uColorTest.z > 0.5f) {
+        c.rgb = lerp(uFogColor.rgb, c.rgb, clamp(input.specFog.w, 0.0f, 1.0f));
+    }
+
+    c = clamp(c, 0.0f, 1.0f);
+
+    bool kill = false;
+
+    if (uColorTest.y > 0.5f) {
+        if (!psp_color_test(c.rgb, uColorTest.x, uColorRef.rgb, uColorStep.rgb, uColorTop.rgb))
+            kill = true;
+    }
+    if (!psp_alpha_test(c.a, uAlphaTest, uAlphaMask))
+        kill = true;
+
+    if (kill) {
+        discard;
+    }
+
+    c.a = min(c.a * uColorRef.w, 1.0f);
+    return c;
+}

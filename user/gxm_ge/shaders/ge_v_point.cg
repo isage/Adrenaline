@@ -1,0 +1,89 @@
+/*
+    Adrenaline
+    Copyright (C) 2026 shoui520
+
+    This program is free software: you can redistribute it and/or modify
+    it under the terms of the GNU General Public License as published by
+    the Free Software Foundation, either version 3 of the License, or
+    (at your option) any later version.
+
+    This program is distributed in the hope that it will be useful,
+    but WITHOUT ANY WARRANTY; without even the implied warranty of
+    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+    GNU General Public License for more details.
+
+    You should have received a copy of the GNU General Public License
+    along with this program.  If not, see <http://www.gnu.org/licenses/>.
+*/
+
+/*
+ * PSP GE Point Primitive Vertex Shader (sce_vp_psp2).
+ *
+ * Outputs PSIZE (required by SGX543 for SCE_GXM_PRIMITIVE_POINTS +
+ * SCE_GXM_POLYGON_MODE_POINT) while keeping identical TEXCOORD0/1/2 layout.
+ */
+
+struct GeVertIn {
+    float3 pos : POSITION;
+    float2 uv  : TEXCOORD0;
+    float4 col : COLOR0;
+};
+
+struct GeVertOut {
+    float4 pos     : POSITION;
+    float  psize   : PSIZE;
+    float3 texProj : TEXCOORD0;
+    float4 col     : TEXCOORD1;
+    float4 specFog : TEXCOORD2;
+};
+
+uniform float4x4 uWorldView;
+uniform float4x4 uProj;
+/* uScreen: (2.0/psp_w, 2.0/psp_h, through_z_en, pointSizePx) */
+uniform float4 uScreen;
+uniform float4 uUvScaleOff;
+/* uFlags: (through, fogEn, zRemapEn, 0) */
+uniform float4 uFlags;
+uniform float4 uFogParams;
+uniform float4 uZRemap;
+
+GeVertOut main(GeVertIn input)
+{
+    GeVertOut o;
+
+    o.psize = uScreen.w;
+    o.col   = input.col;
+
+    if (uFlags.x > 0.5f) {
+        float sx = input.pos.x * uScreen.x - 1.0f;
+        float sy = 1.0f - input.pos.y * uScreen.y;
+        float sz = 0.0f;
+        if (uScreen.z > 0.5f) {
+            sz = 0.5f - clamp(input.pos.z * (1.0f / 65535.0f), 0.0f, 1.0f);
+        }
+        o.pos     = float4(sx, sy, sz, 1.0f);
+        o.texProj = float3(input.uv.x * uUvScaleOff.x,
+                           input.uv.y * uUvScaleOff.y,
+                           1.0f);
+        o.specFog = float4(0.0f, 0.0f, 0.0f, 1.0f);
+        return o;
+    }
+
+    float4 viewPos = mul(float4(input.pos, 1.0f), uWorldView);
+    float4 clipPos = mul(viewPos, uProj);
+    if (uFlags.z > 0.5f) {
+        clipPos.z = clipPos.z * uZRemap.x + clipPos.w * uZRemap.y;
+    }
+
+    float fog = 1.0f;
+    if (uFlags.y > 0.5f) {
+        fog = clamp((viewPos.z + uFogParams.x) * uFogParams.y, 0.0f, 1.0f);
+    }
+
+    o.pos     = clipPos;
+    o.texProj = float3(input.uv.x * uUvScaleOff.x + uUvScaleOff.z,
+                       input.uv.y * uUvScaleOff.y + uUvScaleOff.w,
+                       1.0f);
+    o.specFog = float4(0.0f, 0.0f, 0.0f, fog);
+    return o;
+}

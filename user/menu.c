@@ -34,9 +34,11 @@
 #include <vita2d.h>
 
 #include "../adrenaline_version.h"
+#include "gxm_ge/gxm_ge.h"
 #include "main.h"
 #include "math_utils.h"
 #include "menu.h"
+#include "savestate.h"
 #include "states.h"
 #include "usb.h"
 #include "utils.h"
@@ -93,6 +95,7 @@ static char *graphics_options[] = {"Original",       "Bilinear",
                                    "Scale2x",        "Scale2x Plus",
                                    "Scale3x"};
 static char *flux_mode_options[] = {"None", "Yellow", "Blue", "Black"};
+static char *psp_resolution_options[] = {"480x272", "960x544"};
 static char *no_yes_options[] = {"No", "Yes"};
 static char *yes_no_options[] = {"Yes", "No"};
 static char *ms_location_options[] = {"ux0:pspemu",  "ur0:pspemu",  "imc0:pspemu",
@@ -116,6 +119,8 @@ static MenuEntry settings_entries[] = {
     {     "vPSP Custom Firmware",   MENU_ENTRY_TYPE_OPTION,      0,                    NULL,                      &config.cfw_type,cfwtype_options,
      sizeof(cfwtype_options) / sizeof(char *)                                                                                                                                                       },
     {                         "",     MENU_ENTRY_TYPE_TEXT,  WHITE,                    NULL,                                  NULL,              NULL,                                             0},
+    {           "PSP Resolution",   MENU_ENTRY_TYPE_OPTION,      0,                    NULL,                &g_psp_resolution, psp_resolution_options,
+     sizeof(psp_resolution_options) / sizeof(char *)                                                                                                                                                },
     {       "Graphics Filtering",   MENU_ENTRY_TYPE_OPTION,      0,                    NULL,            &config.graphics_filtering,
      graphics_options,    sizeof(graphics_options) / sizeof(char **)                                                                                                                                },
     {          "Smooth Graphics",   MENU_ENTRY_TYPE_OPTION,      0,                    NULL,            &config.no_smooth_graphics,    yes_no_options,
@@ -238,7 +243,7 @@ static int ExitPspEmuApplication() {
     return 0;
 }
 
-static int EnterAdrenalineMenu() {
+int EnterAdrenalineMenu(void) {
     initStates();
 
     memcpy(&old_config, &config, sizeof(AdrenalineConfig));
@@ -274,8 +279,12 @@ static int EnterAdrenalineMenu() {
 }
 
 int ExitAdrenalineMenu(void) {
+    // Give back the thumbnails first: the renderer may be about to start and needs the memory
+    finishStates();
+
     if (changed) {
         SaveAdrSetting();
+        ApplyPspResolution();
     }
 
     SceAdrenaline *adrenaline = (SceAdrenaline *)ScePspemuConvertAddress(
@@ -304,8 +313,6 @@ int ExitAdrenalineMenu(void) {
 
     sceKernelSignalSema(settings_semaid, 1);
 
-    finishStates();
-
     return 0;
 }
 
@@ -325,6 +332,9 @@ static int ResetAdrenalineSettings(void) {
             "ux0:app/" ADRENALINE_TITLEID "/adrenaline.bin", &config, sizeof(AdrenalineConfig)
         );
     }
+
+    g_psp_resolution = PSP_RESOLUTION_480x272;
+    ApplyPspResolution();
 
     return 0;
 }
@@ -448,27 +458,37 @@ static void drawMenu(void) {
                 "Changing Custom Firmware requires to close and reopen Adrenaline to take effect.";
             pgf_draw_text(
                 WINDOW_X
-                    + ALIGN_CENTER(WINDOW_WIDTH, vita2d_pgf_text_width(font, FONT_SIZE, title)),
-                FONT_Y_LINE(17) + 10, ORANGE, FONT_SIZE, title
+                    + ALIGN_CENTER(WINDOW_WIDTH, vita2d_pgf_text_width(font, NOTE_FONT_SIZE, title)),
+                FONT_Y_LINE(18) - 7, ORANGE, NOTE_FONT_SIZE, title
+            );
+        }
+        // Info about the resolution
+        if (tab_sel == 2 && menu_sel == 2) {
+            char *title = "Experimental: drawn by the Vita's GPU. Switches back when the game is "
+                          "closed.";
+            pgf_draw_text(
+                WINDOW_X
+                    + ALIGN_CENTER(WINDOW_WIDTH, vita2d_pgf_text_width(font, NOTE_FONT_SIZE, title)),
+                FONT_Y_LINE(18) - 7, ORANGE, NOTE_FONT_SIZE, title
             );
         }
         // Info about Original filter
-        if (tab_sel == 2 && menu_sel == 2 && config.graphics_filtering == 0) {
+        if (tab_sel == 2 && menu_sel == 3 && config.graphics_filtering == 0) {
             char *title = "All graphics related options are not taking effect with the Original "
                           "rendering mode.";
             pgf_draw_text(
                 WINDOW_X
-                    + ALIGN_CENTER(WINDOW_WIDTH, vita2d_pgf_text_width(font, FONT_SIZE, title)),
-                FONT_Y_LINE(17) + 10, ORANGE, FONT_SIZE, title
+                    + ALIGN_CENTER(WINDOW_WIDTH, vita2d_pgf_text_width(font, NOTE_FONT_SIZE, title)),
+                FONT_Y_LINE(18) - 7, ORANGE, NOTE_FONT_SIZE, title
             );
         }
-        if (tab_sel == 2 && menu_sel == 2 && config.graphics_filtering == 5) {
+        if (tab_sel == 2 && menu_sel == 3 && config.graphics_filtering == 5) {
             char *title = (g_direct_sharp_scale_active) ? "Using IFTU Sharp Bilinear"
                                                         : "Using vita2d Sharp Bilinear";
             pgf_draw_text(
                 WINDOW_X
-                    + ALIGN_CENTER(WINDOW_WIDTH, vita2d_pgf_text_width(font, FONT_SIZE, title)),
-                FONT_Y_LINE(17) + 10, ORANGE, FONT_SIZE, title
+                    + ALIGN_CENTER(WINDOW_WIDTH, vita2d_pgf_text_width(font, NOTE_FONT_SIZE, title)),
+                FONT_Y_LINE(18) - 7, ORANGE, NOTE_FONT_SIZE, title
             );
         }
     } else {
@@ -514,11 +534,11 @@ static void ctrlMenu(void) {
         }
 
         // SQUARE on Settings tab when on graphical options (filter, screen scale).
-        if (pressed_pad[PAD_SQUARE] && tab_sel == 2 && menu_sel >= 1 && menu_sel <= 7) {
+        if (pressed_pad[PAD_SQUARE] && tab_sel == 2 && menu_sel >= 2 && menu_sel <= 9) {
             g_hide_menu = 1;
         }
         if (released_pad[PAD_SQUARE] || tab_sel != 2
-            || (tab_sel == 2 && (menu_sel < 1 || menu_sel > 7))) {
+            || (tab_sel == 2 && (menu_sel < 2 || menu_sel > 9))) {
             g_hide_menu = 0;
         }
     }
@@ -618,6 +638,9 @@ int AdrenalineDraw(SceSize args, void *argp) {
         return -1;
     }
 
+    // Video memory is for the render targets of the GE renderer
+    vita2d_texture_set_alloc_memblock_type(SCE_KERNEL_MEMBLOCK_TYPE_USER_RW);
+
     vita2d_texture *psp_tex = vita2d_create_empty_texture(PSP_SCREEN_LINE, PSP_SCREEN_HEIGHT);
     if (!psp_tex) {
         return -1;
@@ -625,6 +648,8 @@ int AdrenalineDraw(SceSize args, void *argp) {
 
     void *psp_data = vita2d_texture_get_datap(psp_tex);
 
+    // This one is also shown directly, which takes physically contiguous memory
+    vita2d_texture_set_alloc_memblock_type(SCE_KERNEL_MEMBLOCK_TYPE_USER_MAIN_PHYCONT_NC_RW);
     vita2d_texture *pops_tex = vita2d_create_empty_texture_format(
         SCREEN_LINE, SCREEN_HEIGHT, SCE_GXM_TEXTURE_FORMAT_X8U8U8U8_1BGR
     );
@@ -636,6 +661,9 @@ int AdrenalineDraw(SceSize args, void *argp) {
     if (pops_data) {
         memset(pops_data, 0, SCREEN_LINE * SCREEN_HEIGHT * sizeof(uint32_t));
     }
+    vita2d_texture_set_alloc_memblock_type(SCE_KERNEL_MEMBLOCK_TYPE_USER_RW);
+
+    gxmGeInit();
 
     vita2d_shader *opaque_shader =
         vita2d_create_shader((SceGxmProgram *)opaque_v, (SceGxmProgram *)texture_f);
@@ -726,12 +754,39 @@ int AdrenalineDraw(SceSize args, void *argp) {
     int direct_sharp_scale_requested = -1;
     int is_vita_tv = sceKernelIsPSVitaTV();
 
+    // Frames of the GE renderer
+    int was_gxm_native = 0;
+    int screen_is_ours = 0;
+    int showing_direct = 0;
+    int draw_priority = DRAW_PRIORITY;
+    int last_menu_open = 0;
+    uint32_t last_gxm_frame_id = 0xFFFFFFFF;
+
     while (1) {
         int draw_native = *(uint32_t *)CONVERT_ADDRESS(DRAW_NATIVE);
         SceAdrenaline *adrenaline = (SceAdrenaline *)CONVERT_ADDRESS(ADRENALINE_ADDRESS);
 
+        int gxm_native = !adrenaline->pops_mode && !draw_native && gxmGeHasNativeFrame();
+        if (!gxm_native || !was_gxm_native || menu_open || last_menu_open
+            || config.flux_mode != 0) {
+            last_gxm_frame_id = 0xFFFFFFFF;
+        }
+        was_gxm_native = gxm_native;
+
+        // Its frames must not wait for a core behind the renderer threads (0x64 and up).
+        // Everything else may busy-wait in here, like the savestate screen, and keeps the low
+        // priority, or the work it waits for never gets to run.
+        int wanted_priority = (gxm_native && !menu_open && !last_menu_open
+                               && adrenaline->savestate_mode == SAVESTATE_MODE_NONE)
+                                  ? DRAW_PRIORITY_NATIVE
+                                  : DRAW_PRIORITY;
+        if (wanted_priority != draw_priority) {
+            sceKernelChangeThreadPriority(sceKernelGetThreadId(), wanted_priority);
+            draw_priority = wanted_priority;
+        }
+
         int request_direct_sharp_scale =
-            !is_vita_tv && !adrenaline->pops_mode && !draw_native && config.graphics_filtering == 5
+            !is_vita_tv && !adrenaline->pops_mode && !draw_native && !gxm_native && config.graphics_filtering == 5
             && config.no_smooth_graphics != 0 && config.flux_mode == FLUX_MODE_OFF
             && config.psp_screen_scale_x == 2.0f && config.psp_screen_scale_y == 2.0f;
 
@@ -761,18 +816,23 @@ int AdrenalineDraw(SceSize args, void *argp) {
 
         // Draw savestate screen
         if (adrenaline->savestate_mode != SAVESTATE_MODE_NONE) {
-            vita2d_start_drawing();
-            vita2d_clear_screen();
+            if (gxmGeSceneLockCore0()) {
+                vita2d_start_drawing();
+                vita2d_clear_screen();
 
-            char *title = "Please wait...";
-            pgf_draw_textf(
-                ALIGN_CENTER(SCREEN_WIDTH, vita2d_pgf_text_width(font, FONT_SIZE, title)),
-                FONT_Y_LINE(8), WHITE, FONT_SIZE, title
-            );
+                char *title =
+                    savestate_failed ? "The savestate operation failed." : "Please wait...";
+                pgf_draw_textf(
+                    ALIGN_CENTER(SCREEN_WIDTH, vita2d_pgf_text_width(font, FONT_SIZE, title)),
+                    FONT_Y_LINE(8), WHITE, FONT_SIZE, title
+                );
 
-            // End drawing
-            vita2d_end_drawing();
-            vita2d_swap_buffers();
+                // End drawing
+                vita2d_end_drawing();
+                gxmGeSceneUnlock();
+                vita2d_swap_buffers();
+                screen_is_ours = 1;
+            }
 
             // Sync
             if (!adrenaline->pops_mode) {
@@ -820,19 +880,57 @@ int AdrenalineDraw(SceSize args, void *argp) {
         }
 
         // Do not draw if dialog is running
-        if (sceCommonDialogIsRunning()
-            || ((config.graphics_filtering == FILTER_ORIGINAL || g_direct_sharp_scale_active)
-                && menu_open == 0 && draw_native == 0)) {
+        int dialog_running = sceCommonDialogIsRunning();
+        int direct_display =
+            (config.graphics_filtering == FILTER_ORIGINAL || g_direct_sharp_scale_active)
+            && menu_open == 0 && draw_native == 0 && !gxm_native;
+        if (dialog_running || direct_display) {
+            // Hand the screen back to ScePspemu, or it keeps showing the last frame drawn here
+            if (!dialog_running && screen_is_ours) {
+                sceGxmDisplayQueueFinish();
+                SetPspemuFrameBuffer((void *)SCE_PSPEMU_FRAMEBUFFER);
+                screen_is_ours = 0;
+            }
             sceDisplayWaitVblankStart();
 
             continue;
         }
 
+        uint32_t gxm_frame_id = gxm_native ? gxmGeGetPresentFrameId() : 0xFFFFFFFF;
+        int only_gxm_frame =
+            gxm_native && !menu_open && !last_menu_open && config.flux_mode == FLUX_MODE_OFF;
+        if (only_gxm_frame) {
+            // Never show an older frame, nor the same one again
+            if (gxm_frame_id != 0 && last_gxm_frame_id != 0xFFFFFFFF
+                && (int32_t)(gxm_frame_id - last_gxm_frame_id) <= 0) {
+                sceKernelDelayThread(2000);
+                continue;
+            }
+
+            // Nothing is drawn on top of it, so it can go to the display as it is
+            if (config.psp_screen_scale_x == 2.0f && config.psp_screen_scale_y == 2.0f) {
+                if (!showing_direct) {
+                    sceGxmDisplayQueueFinish();
+                }
+                showing_direct = gxmGeShowPresentDirect();
+                if (showing_direct) {
+                    screen_is_ours = 1;
+                    last_gxm_frame_id = gxm_frame_id;
+                    continue;
+                }
+            }
+        }
+        showing_direct = 0;
+
         if (request_direct_sharp_scale && !g_direct_sharp_scale_active) {
             sceGxmDisplayQueueFinish();
         }
 
-        // Draw display
+        // Draw display, but never while the GE renderer has a scene open
+        if (!gxmGeSceneLockCore0()) {
+            sceKernelDelayThread(1000);
+            continue;
+        }
         vita2d_start_drawing();
         vita2d_clear_screen();
 
@@ -890,7 +988,21 @@ int AdrenalineDraw(SceSize args, void *argp) {
             );
         }
 
-        if ((!adrenaline->pops_mode && !draw_native) || adrenaline->draw_psp_screen_in_pops) {
+        if (gxm_native) {
+            // Draw the 960x544 frame, which is 1:1 at the normal scale of 2
+            vita2d_texture_set_program(opaque_shader->vertexProgram, opaque_shader->fragmentProgram);
+            vita2d_texture_set_wvp(opaque_shader->wvpParam);
+            vita2d_texture_set_vertexInput(&opaque_shader->vertexInput);
+            vita2d_texture_set_fragmentInput(&opaque_shader->fragmentInput);
+
+            vita2d_texture gxm_tex = {0};
+            gxm_tex.gxm_tex = *gxmGeGetPresentTexture();
+            vita2d_draw_texture_scale_rotate_hotspot(
+                &gxm_tex, 480.0f, 272.0f, config.psp_screen_scale_x * 0.5f,
+                config.psp_screen_scale_y * 0.5f, 0.0, 480.0, 272.0
+            );
+        } else if ((!adrenaline->pops_mode && !draw_native)
+                   || adrenaline->draw_psp_screen_in_pops) {
             // Copy PSP framebuffer
             sceDmacMemcpy(psp_data, (void *)SCE_PSPEMU_FRAMEBUFFER, SCE_PSPEMU_FRAMEBUFFER_SIZE);
 
@@ -995,13 +1107,20 @@ int AdrenalineDraw(SceSize args, void *argp) {
 
         // End drawing
         vita2d_end_drawing();
+        gxmGeSceneUnlock();
         vita2d_swap_buffers();
+        screen_is_ours = 1;
+        if (only_gxm_frame) {
+            last_gxm_frame_id = gxm_frame_id;
+        }
+        last_menu_open = menu_open;
 
         // Update FPS frames
         // frames++;
 
         // Sync
-        if ((!adrenaline->pops_mode && !draw_native) || adrenaline->draw_psp_screen_in_pops) {
+        if (!gxm_native
+            && ((!adrenaline->pops_mode && !draw_native) || adrenaline->draw_psp_screen_in_pops)) {
             sceCompatLCDCSync();
         } else {
             sceDisplayWaitVblankStart();

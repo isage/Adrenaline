@@ -34,6 +34,8 @@
 #define SCREENSHOT_SIZE (SCREENSHOT_WIDTH * SCREENSHOT_HEIGHT * 4)
 
 #define ADRENALINE_SAVESTATE_MAGIC 0x54535653
+// RAM in small blocks, plus the state of the GE renderer
+#define ADRENALINE_SAVESTATE_MAGIC_CHUNKED 0x32535653
 #define ADRENALINE_SAVESTATE_VERSION ADRENALINE_VERSION
 
 typedef struct {
@@ -50,7 +52,8 @@ typedef struct {
     uint32_t ram_part1_size;    // 0xA4
     uint32_t ram_part2_offset;    // 0xA8
     uint32_t ram_part2_size;    // 0xAC
-    char reserved[0x50];      // 0xB0
+    uint32_t ge_offset;       // 0xB0
+    char reserved[0x4C];      // 0xB4
 } AdrenalineStateHeader;      // 0x100
 
 typedef struct {
@@ -64,6 +67,9 @@ typedef struct {
 extern int open_options;
 
 void makeSaveStatePath(char *path, int num);
+
+void saveState(int num);
+void loadState(int num);
 
 int initStates(void);
 void finishStates(void);

@@ -74,6 +74,12 @@ enum FluxMode {
     FLUX_MODE_BLACK,
 };
 
+/** 960x544 is experimental: never saved, and off again whenever a game starts. */
+enum PspResolutions {
+    PSP_RESOLUTION_480x272,
+    PSP_RESOLUTION_960x544,
+};
+
 enum GraphicFilterMode {
     FILTER_ORIGINAL,
     FILTER_BILINEAR,
@@ -119,6 +125,7 @@ typedef struct {
 
 extern AdrenalineConfig config;
 extern SceUID usbdevice_modid;
+extern uint8_t g_psp_resolution;
 
 extern int (*ScePspemuDivide)(uint64_t x, uint64_t y);
 extern int (*ScePspemuErrorExit)(int error);
@@ -162,11 +169,15 @@ int kuSetVeneziaClockFrequency(int freq);
 int kuGetVeneziaClockFrequency(void);
 uint32_t adrStopBlanking(void);
 int adrSetPspemuDirectSharpScale(int enabled);
+int kuCleanInvalidateLocalL1Dcache(void);
 
 void lockPower();
 void unlockPower();
 
 void SendAdrenalineRequest(int cmd);
+
+/** Let the Vita's GPU draw the running game in 960x544, or not, as g_psp_resolution says. */
+void ApplyPspResolution(void);
 
 /* Hook ScePspemu's Vita AVC decoder so it decodes PSP ME streams up to 720x576. */
 void AvcdecPatchInit(void);
