@@ -8,6 +8,7 @@ C_OBJS = src/main.o \
 	src/io_patch.o \
 	src/modpatches.o \
 	src/adrenaline.o \
+	src/ge_bridge.o \
 	src/init_patch.o \
 	src/power_patch.o \
 	src/LflashFatfmt.o \
