@@ -16,3 +16,4 @@ AdrenalineKernel:
         - adrStartBlanking
         - adrStopBlanking
         - adrSetPspemuDirectSharpScale
+        - kuCleanInvalidateLocalL1Dcache

@@ -257,6 +257,31 @@ int adrSetPspemuDirectSharpScale(int enabled) {
     return 0;
 }
 
+/**
+ * Cleans and invalidates the L1 data cache of the calling core.
+ *
+ * PSP RAM can be read through a mapping that is cached in L1 only. Dropping the whole L1 (about
+ * 15 us) is a lot faster than invalidating the 64 MiB by address.
+ */
+int kuCleanInvalidateLocalL1Dcache(void) {
+    uint32_t state;
+    ENTER_SYSCALL(state);
+
+    // 4 ways of 256 sets with 32 bytes each
+    int intr = ksceKernelCpuSuspendIntr();
+    for (uint32_t way = 0; way < 4; way++) {
+        for (uint32_t set = 0; set < 256; set++) {
+            uint32_t set_way = (way << 30) | (set << 5);
+            __asm__ volatile("mcr p15, 0, %0, c7, c14, 2" ::"r"(set_way) : "memory");
+        }
+    }
+    __asm__ volatile("dsb sy" ::: "memory");
+    ksceKernelCpuResumeIntr(intr);
+
+    EXIT_SYSCALL(state);
+    return 0;
+}
+
 uint32_t adrStopBlanking(void) {
     uint32_t state;
     ENTER_SYSCALL(state);
