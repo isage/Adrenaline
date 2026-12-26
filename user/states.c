@@ -247,7 +247,12 @@ int initStates(void) {
     option_sel = 0;
     open_options = 0;
 
-    states = malloc(MAX_STATES * sizeof(AdrenalineStateEntry));
+    if (states) {
+        // already loaded
+        return 0;
+    }
+
+    states = calloc(MAX_STATES, sizeof(AdrenalineStateEntry));
     if (!states) {
         return -1;
     }
@@ -281,6 +286,11 @@ int initStates(void) {
                         && num_str[1] <= '9') {
                         int num = strtol(num_str, 0, 10);
                         if (num >= MAX_STATES) {
+                            continue;
+                        }
+
+                        // Slot already loaded, don't overwrite its texture
+                        if (states[num].num != -1) {
                             continue;
                         }
 
