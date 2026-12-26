@@ -1,0 +1,378 @@
+--- a/src/libchdr_chd.c
++++ b/src/libchdr_chd.c
+@@ -237,7 +237,8 @@
+ typedef struct _v5_map_window v5_map_window;
+ struct _v5_map_window
+ {
+-	uint8_t *	data;				/* malloc'd, exactly byte_len long; NULL if nothing cached */
++	uint8_t *	data;				/* malloc'd, at least byte_len long; NULL if nothing cached */
++	uint32_t	capacity;			/* allocated capacity of data */
+ 	uint32_t	byte_start;			/* offset within the compressed blob (relative to mapoffset+16) */
+ 	uint32_t	byte_len;
+ 	uint32_t	checkpoint_idx;		/* which checkpoint this window covers; UINT32_MAX if none cached */
+@@ -277,12 +278,21 @@
+ 	uint64_t			last_parent;
+ };
+ 
++#define V5_LOWRAM_STREAM_SLOTS 4
++
++typedef struct _v5_lowram_stream v5_lowram_stream;
++struct _v5_lowram_stream
++{
++	v5_map_window			pass1_window;
++	v5_map_window			pass2_window;
++	v5_resume_cache			resume;
++	uint32_t				lru_stamp;
++};
++
+ /* resident state for lazily re-deriving v5 map entries. Replaces the fully
+  * materialized `header->rawmap` (totalhunks*12 bytes) with a sparse
+- * checkpoint table plus, per lookup, a small on-demand window of the
+- * compressed on-disk map re-read from the file - not the whole blob (which
+- * itself is only ~20-30% of the fully materialized size, but still large:
+- * hundreds of KB on real GD-ROM/UMD discs). See v5_map_get_entry(). */
++ * checkpoint table plus a small LRU of on-demand stream buckets so interleaved
++ * readers (e.g. FMV + audio + level assets) stay in O(1) resume fast-path. */
+ typedef struct _v5_lowram_map v5_lowram_map;
+ struct _v5_lowram_map
+ {
+@@ -294,9 +304,8 @@
+ 	uint32_t				checkpoint_count;
+ 	uint64_t				pass1_end_bitpos;	/* where pass 1 ends / pass 2 begins in the blob -
+ 							 * a single fixed point for the whole file, not per-checkpoint */
+-	v5_map_window			pass1_window;
+-	v5_map_window			pass2_window;
+-	v5_resume_cache			resume;			/* sequential-access fast path, see v5_resume_cache */
++	uint32_t				lru_clock;
++	v5_lowram_stream		streams[V5_LOWRAM_STREAM_SLOTS];
+ };
+ #endif
+ 
+@@ -1179,8 +1188,17 @@
+ 		chd->lowram_map.lengthbits = lengthbits;
+ 		chd->lowram_map.selfbits = selfbits;
+ 		chd->lowram_map.parentbits = parentbits;
+-		chd->lowram_map.pass1_window.checkpoint_idx = 0xFFFFFFFFu;
+-		chd->lowram_map.pass2_window.checkpoint_idx = 0xFFFFFFFFu;
++		chd->lowram_map.lru_clock = 0;
++		{
++			int s;
++			for (s = 0; s < V5_LOWRAM_STREAM_SLOTS; s++)
++			{
++				chd->lowram_map.streams[s].pass1_window.checkpoint_idx = 0xFFFFFFFFu;
++				chd->lowram_map.streams[s].pass2_window.checkpoint_idx = 0xFFFFFFFFu;
++				chd->lowram_map.streams[s].resume.valid = 0;
++				chd->lowram_map.streams[s].lru_stamp = 0;
++			}
++		}
+ 		return CHDERR_NONE;
+ 	}
+ #else
+@@ -1656,7 +1674,7 @@
+ static chd_error ensure_v5_map_window(chd_file *chd, v5_map_window *win, uint64_t byte_start, uint64_t byte_end, uint32_t cpidx)
+ {
+ 	uint32_t byte_len;
+-	uint8_t *data;
++	uint32_t alloc_len;
+ 
+ 	if (win->checkpoint_idx == cpidx && win->data != NULL)
+ 		return CHDERR_NONE;
+@@ -1666,20 +1684,25 @@
+ 	if (byte_end < byte_start)
+ 		byte_end = byte_start;
+ 	byte_len = (uint32_t)(byte_end - byte_start);
+-
+-	data = (uint8_t*)malloc(byte_len ? byte_len : 1);
+-	if (data == NULL)
+-		return CHDERR_OUT_OF_MEMORY;
+-
+-	if (byte_len != 0 && !seek_and_read(chd, chd->header.mapoffset + 16 + byte_start, data, byte_len))
+-	{
+-		free(data);
++	alloc_len = byte_len ? byte_len : 1;
++
++	if (win->data == NULL || win->capacity < alloc_len)
++	{
++		uint8_t *data = (uint8_t*)malloc(alloc_len);
++		if (data == NULL)
++			return CHDERR_OUT_OF_MEMORY;
++		if (win->data != NULL)
++			free(win->data);
++		win->data = data;
++		win->capacity = alloc_len;
++	}
++
++	if (byte_len != 0 && !seek_and_read(chd, chd->header.mapoffset + 16 + byte_start, win->data, byte_len))
++	{
++		win->checkpoint_idx = 0xFFFFFFFFu;
+ 		return CHDERR_READ_ERROR;
+ 	}
+ 
+-	if (win->data != NULL)
+-		free(win->data);
+-	win->data = data;
+ 	win->byte_start = (uint32_t)byte_start;
+ 	win->byte_len = byte_len;
+ 	win->checkpoint_idx = cpidx;
+@@ -1704,7 +1727,9 @@
+ 	uint64_t curoffset;
+ 	uint32_t last_self;
+ 	uint64_t last_parent;
+-	uint32_t cpidx, i;
++	uint32_t cpidx;
++	v5_lowram_stream *slot = NULL;
++	int s;
+ 
+ 	if (!chd_compressed(header))
+ 	{
+@@ -1719,30 +1744,65 @@
+ 	if (hunknum >= header->hunkcount || lm->checkpoint_count == 0)
+ 		return CHDERR_INVALID_PARAMETER;
+ 
+-	if (lm->resume.valid && lm->resume.cur_hunk == hunknum && hunknum < lm->resume.next_boundary)
+-	{
+-		/* fast path: the previous call already decoded up to hunknum-1 and
+-		 * left this exact state ready to continue from hunknum - skip the
+-		 * checkpoint lookup and window setup entirely. Safe to reuse
+-		 * bs1/bs2 as-is: nothing reallocates pass1_window/pass2_window
+-		 * between one call finishing and the next one starting, since this
+-		 * path never calls ensure_v5_map_window(). */
+-		bs1 = lm->resume.bs1;
+-		bs2 = lm->resume.bs2;
+-		lastcomp = lm->resume.lastcomp;
+-		repcount = lm->resume.repcount;
+-		curoffset = lm->resume.curoffset;
+-		last_self = lm->resume.last_self;
+-		last_parent = lm->resume.last_parent;
+-		start_hunk = hunknum;
+-		next_boundary = lm->resume.next_boundary;
++	/* Fast path: check all cached stream slots for an exact sequential or
++	 * forward-in-bucket resume hit (O(1) for sequential, O(delta) for small skips). */
++	for (s = 0; s < V5_LOWRAM_STREAM_SLOTS; s++)
++	{
++		v5_lowram_stream *cand = &lm->streams[s];
++		if (cand->resume.valid && hunknum >= cand->resume.cur_hunk && hunknum < cand->resume.next_boundary)
++		{
++			slot = cand;
++			break;
++		}
++	}
++
++	if (slot != NULL)
++	{
++		bs1 = slot->resume.bs1;
++		bs2 = slot->resume.bs2;
++		lastcomp = slot->resume.lastcomp;
++		repcount = slot->resume.repcount;
++		curoffset = slot->resume.curoffset;
++		last_self = slot->resume.last_self;
++		last_parent = slot->resume.last_parent;
++		start_hunk = slot->resume.cur_hunk;
++		next_boundary = slot->resume.next_boundary;
+ 	}
+ 	else
+ 	{
+-		/* checkpoints are hunknum-ascending; find the nearest one <= hunknum */
+-		cpidx = 0;
+-		for (i = 1; i < lm->checkpoint_count && lm->checkpoints[i].hunknum <= hunknum; i++)
+-			cpidx = i;
++		/* O(1) checkpoint index since checkpoints are placed every STRIDE hunks */
++		cpidx = hunknum / LOWRAM_TARGET_CHECKPOINT_STRIDE;
++		if (cpidx >= lm->checkpoint_count)
++			cpidx = lm->checkpoint_count - 1;
++
++		/* Reuse an existing slot that already holds cpidx, otherwise pick LRU slot */
++		for (s = 0; s < V5_LOWRAM_STREAM_SLOTS; s++)
++		{
++			if (lm->streams[s].pass1_window.checkpoint_idx == cpidx &&
++				lm->streams[s].pass2_window.checkpoint_idx == cpidx)
++			{
++				slot = &lm->streams[s];
++				break;
++			}
++		}
++		if (slot == NULL)
++		{
++			uint32_t oldest = 0xFFFFFFFFu;
++			slot = &lm->streams[0];
++			for (s = 0; s < V5_LOWRAM_STREAM_SLOTS; s++)
++			{
++				if (!lm->streams[s].resume.valid)
++				{
++					slot = &lm->streams[s];
++					break;
++				}
++				if (lm->streams[s].lru_stamp < oldest)
++				{
++					oldest = lm->streams[s].lru_stamp;
++					slot = &lm->streams[s];
++				}
++			}
++		}
+ 
+ 		{
+ 			uint64_t pass1_start_bit = lm->checkpoints[cpidx].pass1_bitpos;
+@@ -1753,20 +1813,22 @@
+ 				lm->checkpoints[cpidx + 1].pass2_bitpos : (uint64_t)lm->mapbytes * 8;
+ 			chd_error werr;
+ 
+-			if ((werr = ensure_v5_map_window(chd, &lm->pass1_window, pass1_start_bit / 8,
++			/* Invalidate resume before reallocating windows in this slot */
++			slot->resume.valid = 0;
++			if ((werr = ensure_v5_map_window(chd, &slot->pass1_window, pass1_start_bit / 8,
+ 					(pass1_end_bit + 7) / 8, cpidx)) != CHDERR_NONE)
+ 				return werr;
+-			if ((werr = ensure_v5_map_window(chd, &lm->pass2_window, pass2_start_bit / 8,
++			if ((werr = ensure_v5_map_window(chd, &slot->pass2_window, pass2_start_bit / 8,
+ 					(pass2_end_bit + 7) / 8, cpidx)) != CHDERR_NONE)
+ 				return werr;
+ 
+-			bs1.buffer = 0; bs1.bits = 0; bs1.read = lm->pass1_window.data; bs1.doffset = 0;
+-			bs1.dlength = lm->pass1_window.byte_len;
+-			bitstream_seek_bits(&bs1, pass1_start_bit - (uint64_t)lm->pass1_window.byte_start * 8);
+-
+-			bs2.buffer = 0; bs2.bits = 0; bs2.read = lm->pass2_window.data; bs2.doffset = 0;
+-			bs2.dlength = lm->pass2_window.byte_len;
+-			bitstream_seek_bits(&bs2, pass2_start_bit - (uint64_t)lm->pass2_window.byte_start * 8);
++			bs1.buffer = 0; bs1.bits = 0; bs1.read = slot->pass1_window.data; bs1.doffset = 0;
++			bs1.dlength = slot->pass1_window.byte_len;
++			bitstream_seek_bits(&bs1, pass1_start_bit - (uint64_t)slot->pass1_window.byte_start * 8);
++
++			bs2.buffer = 0; bs2.bits = 0; bs2.read = slot->pass2_window.data; bs2.doffset = 0;
++			bs2.dlength = slot->pass2_window.byte_len;
++			bitstream_seek_bits(&bs2, pass2_start_bit - (uint64_t)slot->pass2_window.byte_start * 8);
+ 		}
+ 
+ 		lastcomp = lm->checkpoints[cpidx].lastcomp;
+@@ -1863,16 +1925,23 @@
+ 	/* cache resumable state for a potential hunknum+1 fast-path call. Only
+ 	 * reached after a fully successful decode - any early error return
+ 	 * above leaves the previous cache entry untouched. */
+-	lm->resume.valid = 1;
+-	lm->resume.cur_hunk = hunknum + 1;
+-	lm->resume.next_boundary = next_boundary;
+-	lm->resume.bs1 = bs1;
+-	lm->resume.bs2 = bs2;
+-	lm->resume.lastcomp = lastcomp;
+-	lm->resume.repcount = repcount;
+-	lm->resume.curoffset = curoffset;
+-	lm->resume.last_self = last_self;
+-	lm->resume.last_parent = last_parent;
++	slot->resume.valid = 1;
++	slot->resume.cur_hunk = hunknum + 1;
++	slot->resume.next_boundary = next_boundary;
++	slot->resume.bs1 = bs1;
++	slot->resume.bs2 = bs2;
++	slot->resume.lastcomp = lastcomp;
++	slot->resume.repcount = repcount;
++	slot->resume.curoffset = curoffset;
++	slot->resume.last_self = last_self;
++	slot->resume.last_parent = last_parent;
++	if (++lm->lru_clock == 0)
++	{
++		for (s = 0; s < V5_LOWRAM_STREAM_SLOTS; s++)
++			lm->streams[s].lru_stamp = 0;
++		lm->lru_clock = 1;
++	}
++	slot->lru_stamp = lm->lru_clock;
+ 
+ 	return CHDERR_NONE;
+ }
+@@ -2479,10 +2548,16 @@
+ 			free(chd->header.rawmap);
+ 
+ #if LOWRAM_TARGET
+-		if (chd->lowram_map.pass1_window.data != NULL)
+-			free(chd->lowram_map.pass1_window.data);
+-		if (chd->lowram_map.pass2_window.data != NULL)
+-			free(chd->lowram_map.pass2_window.data);
++		{
++			int s;
++			for (s = 0; s < V5_LOWRAM_STREAM_SLOTS; s++)
++			{
++				if (chd->lowram_map.streams[s].pass1_window.data != NULL)
++					free(chd->lowram_map.streams[s].pass1_window.data);
++				if (chd->lowram_map.streams[s].pass2_window.data != NULL)
++					free(chd->lowram_map.streams[s].pass2_window.data);
++			}
++		}
+ 		if (chd->lowram_map.checkpoints != NULL)
+ 			free(chd->lowram_map.checkpoints);
+ 		if (chd->lowram_map.decoder != NULL)
+--- a/src/libchdr_codec_zstd.c
++++ b/src/libchdr_codec_zstd.c
+@@ -43,49 +43,39 @@
+  */
+ chd_error zstd_codec_decompress(void* codec, const uint8_t *src, uint32_t complen, uint8_t *dest, uint32_t destlen)
+ {
+-	ZSTD_inBuffer input;
+-	ZSTD_outBuffer output;
++	zstd_codec_data* zstd_codec = (zstd_codec_data*) codec;
++	size_t zstd_res;
+ 
+-	/* initialize */
+-	zstd_codec_data* zstd_codec = (zstd_codec_data*) codec;
++	/* Fast one-shot path: skips ZSTD_initDStream + streaming state machine on every hunk. */
++	zstd_res = ZSTD_decompressDCtx(zstd_codec->dstream, dest, destlen, src, complen);
++	if (!ZSTD_isError(zstd_res) && zstd_res == destlen)
++		return CHDERR_NONE;
+ 
+-	/* reset decompressor */
+-	size_t zstd_res =  ZSTD_initDStream(zstd_codec->dstream);
++	/* Fallback to streaming API if needed. */
++	{
++		ZSTD_inBuffer input;
++		ZSTD_outBuffer output;
+ 
+-	if (ZSTD_isError(zstd_res)) 
+-	{
+-#if 0
+-		printf("INITI DSTREAM FAILED!\n");
+-#endif
+-		return CHDERR_DECOMPRESSION_ERROR;
+-	}
++		zstd_res = ZSTD_initDStream(zstd_codec->dstream);
++		if (ZSTD_isError(zstd_res))
++			return CHDERR_DECOMPRESSION_ERROR;
+ 
+-	input.src   = src;
+-	input.size  = complen;
+-	input.pos   = 0;
++		input.src   = src;
++		input.size  = complen;
++		input.pos   = 0;
+ 
+-	output.dst  = dest;
+-	output.size = destlen;
+-	output.pos  = 0;
++		output.dst  = dest;
++		output.size = destlen;
++		output.pos  = 0;
+ 
+-	while ((input.pos < input.size) && (output.pos < output.size))
+-	{
+-		zstd_res = ZSTD_decompressStream(zstd_codec->dstream, &output, &input);
+-		if (ZSTD_isError(zstd_res))
++		while ((input.pos < input.size) && (output.pos < output.size))
+ 		{
+-#if 0
+-			printf("DECOMPRESSION ERROR IN LOOP\n");
+-#endif
++			zstd_res = ZSTD_decompressStream(zstd_codec->dstream, &output, &input);
++			if (ZSTD_isError(zstd_res))
++				return CHDERR_DECOMPRESSION_ERROR;
++		}
++		if (output.pos != output.size)
+ 			return CHDERR_DECOMPRESSION_ERROR;
+-		}
+-	}
+-	if (output.pos != output.size)
+-	{
+-#if 0
+-		printf("OUTPUT DOESN'T MATCH!\n");
+-#endif
+-		return CHDERR_DECOMPRESSION_ERROR;
+ 	}
+ 	return CHDERR_NONE;
+-
+ }

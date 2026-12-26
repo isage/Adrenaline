@@ -78,6 +78,7 @@ typedef struct {
     int dread;
     int deleted;
     int psdirdeleted;
+    int chd_cache_failed;
 } InternalState;
 
 typedef struct {
@@ -88,6 +89,8 @@ typedef struct {
 int virtualpbp_init();
 int virtualpbp_exit();
 int virtualpbp_reset();
+void virtualpbp_lock(void);
+void virtualpbp_unlock(void);
 int virtualpbp_add(char *isofile, ScePspDateTime *mtime, VirtualPbp *res);
 int virtualpbp_fastadd(VirtualPbp *pbp);
 int virtualpbp_open(int i);
@@ -103,5 +106,6 @@ char *virtualpbp_getfilename(int i);
 int virtualpbp_get_isotype(int i);
 char *virtualpbp_getdiscid(int i);
 void virtualpbp_fixisopath(int index, char *path);
+void virtualpbp_remove_chd_cache(const char *isofile);
 
 #endif

@@ -32,6 +32,9 @@
 #include <adrenaline_log.h>
 
 #include "inferno.h"
+#ifdef ADRENALINE_CHD
+#include <libchd.h>
+#endif
 
 PSP_MODULE_INFO("EPI-InfernoDriver", 0x1000, 2, 2);
 
@@ -84,7 +87,13 @@ int module_start(SceSize args, void *argp) {
     logInit("ms0:/log_inferno.txt");
     logmsg("Inferno driver started...\n");
 
-    int ret = setup_umd_device();
+    int ret = init_inferno();
+
+    if (ret < 0) {
+        return ret;
+    }
+
+    ret = setup_umd_device();
 
     if (ret < 0) {
         return ret;
@@ -92,9 +101,14 @@ int module_start(SceSize args, void *argp) {
 
     logmsg("[INFO]: Start UMDemu File: %s\n", g_iso_fn);
 
-    ret = init_inferno();
+#ifdef ADRENALINE_CHD
+    if (chd_is_path(g_iso_fn) && g_mount_thid >= 0) {
+        SceUInt timeout = 15000000;
+        sceKernelWaitThreadEnd(g_mount_thid, &timeout);
+    }
+#endif
 
-    return MIN(ret, 0);
+    return 0;
 }
 
 int module_stop(SceSize args, void *argp) {

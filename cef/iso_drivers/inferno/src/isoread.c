@@ -34,6 +34,9 @@
 
 #include "../bits/iso_common.h"
 #include "inferno.h"
+#ifdef ADRENALINE_CHD
+#include <libchd.h>
+#endif
 
 u8 g_umd_seek = 0;
 u8 g_umd_speed = 0;
@@ -48,7 +51,13 @@ int _isoReadUmdFileInner(u32 offset, void *ptr, u32 data_len) {
     g_read_arg.address = ptr;
     g_read_arg.size = data_len;
 
-    int ret = sceKernelExtendKernelStack(0x2000, (void *)iso_reader, &g_read_arg);
+    int stack_size = 0x2000;
+#ifdef ADRENALINE_CHD
+    if (chd_is_path(g_iso_fn)) {
+        stack_size = 0x4000;
+    }
+#endif
+    int ret = sceKernelExtendKernelStack(stack_size, (void *)iso_reader, &g_read_arg);
 
     if (g_umd_seek && g_umd_delay_strat == UMD_DELAY_STRAT_GLOBAL) {
         // simulate seek time
@@ -164,14 +173,17 @@ int isoSwapUmdFile(const char *new_file_path, char *previous, SceSize previous_s
         // Reset and reopen previous filepath
         iso_close();
         isoSetUmdFile(old_path);
-
         if (iso_open() >= 0) {
             infernoCacheInvalidate();
             isoResetReadPos();
             isoReadPrimaryVolumeDescriptor();
+            if (g_iso_fd >= 0) {
+                sceIoLseek32(g_iso_fd, 0, PSP_SEEK_SET);
+            }
+        }
+        if (g_iso_fd >= 0) {
             sceIoLseek32(g_iso_fd, 0, PSP_SEEK_SET);
         }
-        sceIoLseek32(g_iso_fd, 0, PSP_SEEK_SET);
 
         if (locked) {
             sceKernelSignalSema(g_umd9660_sema_id, 1);
@@ -193,7 +205,9 @@ int isoSwapUmdFile(const char *new_file_path, char *previous, SceSize previous_s
     }
 
     infernoSetDiscType(sctrlSEGetDiscType());
-    sceIoLseek32(g_iso_fd, 0, PSP_SEEK_SET);
+    if (g_iso_fd >= 0) {
+        sceIoLseek32(g_iso_fd, 0, PSP_SEEK_SET);
+    }
 
     if (locked) {
         sceKernelSignalSema(g_umd9660_sema_id, 1);

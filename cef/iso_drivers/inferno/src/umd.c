@@ -403,8 +403,13 @@ exit:
 int sceUmdActivate(int unit, const char *drive) {
     int res = SCE_EINVAL;
     if (!g_iso_opened) {
-        res = SCE_EINVAL;
-        goto exit;
+        for (int i = 0; i < 250 && !g_iso_opened; i++) {
+            sceKernelDelayThread(20000);
+        }
+        if (!g_iso_opened) {
+            res = SCE_EINVAL;
+            goto exit;
+        }
     }
 
     if (drive == NULL || !check_memory(drive, strlen(drive) + 1)) {
