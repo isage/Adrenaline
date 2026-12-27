@@ -66,6 +66,7 @@ static const SceGxmProgram *const gxm_program_vflux_f = (SceGxmProgram *)&vflux_
 
 extern SceGxmContext *_vita2d_context;
 int sceCommonDialogIsRunning();
+int sceAppMgrExitToLiveboardForGameApp(void);
 
 vita2d_pgf *font;
 vita2d_texture *overlay_texture = NULL;
@@ -210,6 +211,18 @@ static void SaveAdrSetting() {
     }
 }
 
+/**
+ * Quits to the LiveArea, and lets SceCompat stop the PSP on the way.
+ *
+ * `ScePspemuErrorExit` turns the PSP off while it still runs. SceCompat then skips its own clean
+ * stop, and the next launch of PspEmu may hang.
+ */
+static void QuitPspEmu(void) {
+    if (sceAppMgrExitToLiveboardForGameApp() < 0) {
+        ScePspemuErrorExit(0);
+    }
+}
+
 static int OpenOfficialSettings() {
     open_official_settings = 1;
     ExitAdrenalineMenu();
@@ -219,7 +232,7 @@ static int OpenOfficialSettings() {
 static int ExitPspEmuApplication() {
     stopUsb(usbdevice_modid);
     ExitAdrenalineMenu();
-    ScePspemuErrorExit(0);
+    QuitPspEmu();
     return 0;
 }
 
@@ -776,7 +789,7 @@ int AdrenalineDraw(SceSize args, void *argp) {
                 stopUsb(usbdevice_modid);
 
                 if (sceAppMgrLaunchAppByName2(ADRENALINE_TITLEID, NULL, NULL) < 0) {
-                    ScePspemuErrorExit(0);
+                    QuitPspEmu();
                 }
             }
         }
