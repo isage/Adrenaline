@@ -718,7 +718,7 @@ int AdrenalineDraw(SceSize args, void *argp) {
         int request_direct_sharp_scale =
             !is_vita_tv && !adrenaline->pops_mode && !draw_native
             && config.graphics_filtering == FILTER_INTEGER_SCALING
-            && config.no_smooth_graphics != 0 && config.flux_mode == FLUX_MODE_OFF
+            && config.flux_mode == FLUX_MODE_OFF
             && config.psp_screen_scale_x == 2.0f && config.psp_screen_scale_y == 2.0f;
 
         if (request_direct_sharp_scale != direct_sharp_scale_requested) {
@@ -852,15 +852,15 @@ int AdrenalineDraw(SceSize args, void *argp) {
         vita2d_texture_set_vertexInput(&shader->vertexInput);
         vita2d_texture_set_fragmentInput(&shader->fragmentInput);
 
-        // Smooth
-        if (config.no_smooth_graphics == 0) {
+        // Smooth, except when the menu is drawn over a screen that IFTU scales without it
+        if (config.no_smooth_graphics == 0 && !g_direct_sharp_scale_active) {
             vita2d_texture_set_filters(
                 psp_tex, SCE_GXM_TEXTURE_FILTER_LINEAR, SCE_GXM_TEXTURE_FILTER_LINEAR
             );
             vita2d_texture_set_filters(
                 pops_tex, SCE_GXM_TEXTURE_FILTER_LINEAR, SCE_GXM_TEXTURE_FILTER_LINEAR
             );
-        } else if (config.no_smooth_graphics != 0 && config.graphics_filtering == 1) {
+        } else if (config.graphics_filtering == FILTER_BILINEAR) {
             vita2d_texture_set_filters(
                 psp_tex, SCE_GXM_TEXTURE_FILTER_LINEAR, SCE_GXM_TEXTURE_FILTER_LINEAR
             );
