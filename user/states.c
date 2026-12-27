@@ -182,12 +182,15 @@ static void deleteState(int num) {
     states[num].num = -1;
 
     if (states[num].tex) {
+        vita2d_wait_rendering_done();
         vita2d_free_texture(states[num].tex);
+        states[num].tex = NULL;
     }
 }
 
 void finishStates(void) {
     if (states) {
+        vita2d_wait_rendering_done();
         for (int i = 0; i < MAX_STATES; i++) {
             if (states[i].num != -1) {
                 if (states[i].tex) {
