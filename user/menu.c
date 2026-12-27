@@ -218,6 +218,8 @@ static void SaveAdrSetting() {
  * stop, and the next launch of PspEmu may hang.
  */
 static void QuitPspEmu(void) {
+    // Set the Venezia Clock back to original
+    kuSetVeneziaClockFrequency(166);
     if (sceAppMgrExitToLiveboardForGameApp() < 0) {
         ScePspemuErrorExit(0);
     }
