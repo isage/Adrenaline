@@ -138,9 +138,10 @@ typedef struct {
     int rc;
 } chd_open_stack_args;
 
-static void chd_open_on_extended_stack(void *argp) {
+static int chd_open_on_extended_stack(void *argp) {
     chd_open_stack_args *a = (chd_open_stack_args *)argp;
     a->rc = image_open_path(a->out, a->path);
+    return 0;
 }
 #else
 #define CD_CALLOC(n, sz) calloc((n), (sz))
@@ -193,10 +194,12 @@ int chd_data_open(chd_data **out, const char *path) {
 
 #ifdef CHD_DATA_KERNEL
     chd_open_stack_args args = {&disc->reader, path, -1};
-    int stack_rc = sceKernelExtendKernelStack(0x8000, chd_open_on_extended_stack, &args);
+    int stack_rc =
+        sceKernelExtendKernelStack(0x8000, (void (*)(void *))chd_open_on_extended_stack, &args);
     if (stack_rc < 0) {
         args.rc = -1;
-        stack_rc = sceKernelExtendKernelStack(0x5000, chd_open_on_extended_stack, &args);
+        stack_rc =
+            sceKernelExtendKernelStack(0x5000, (void (*)(void *))chd_open_on_extended_stack, &args);
     }
     int rc = (stack_rc < 0) ? stack_rc : args.rc;
     if (rc) {

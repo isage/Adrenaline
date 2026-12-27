@@ -240,7 +240,11 @@ struct image_reader {
     chd_file *chd;
     unsigned char *buffer;
     uint64_t bytes;
+    uint64_t sector_count;
     uint32_t hunk_bytes;
+    uint32_t unit_stride;
+    uint32_t unit_data_offset;
+    uint32_t units_per_hunk;
     uint32_t slot_count;
     uint32_t lru_clock;
     uint32_t slot_hunk[IR_MAX_SLOTS];
@@ -267,16 +271,59 @@ void image_get_last_error(int *stage, int *detail) {
 static int finish_open(image_reader **out, chd_file *chd) {
     const chd_header *h = chd_get_header(chd);
     image_reader *r;
-    if (!h || h->version != 5 || h->unitbytes != IMAGE_SECTOR_BYTES
-        || !h->logicalbytes || h->logicalbytes % IMAGE_SECTOR_BYTES
-        || !h->hunkbytes || h->hunkbytes % IMAGE_SECTOR_BYTES
-        || h->hunkbytes > 512u * 1024u
-        || (h->logicalbytes - 1) / h->hunkbytes > UINT32_MAX) {
+    uint32_t unit_stride = 0;
+    uint32_t units_per_hunk = 0;
+    uint64_t sector_count = 0;
+
+    if (!h || h->version != 5 || !h->logicalbytes || !h->hunkbytes || !h->unitbytes
+        || h->hunkbytes > 512u * 1024u) {
         g_last_err_stage = 3;
-        g_last_err_detail = h ? (int)h->version : -1;
+        if (!h) {
+            g_last_err_detail = -1;
+        } else if (h->version != 5) {
+            g_last_err_detail = (int)h->version;
+        } else {
+            g_last_err_detail = (int)h->hunkbytes;
+        }
         chd_close(chd);
         return -2;
     }
+
+    if (h->unitbytes <= IMAGE_SECTOR_BYTES) {
+        /* Standard DVD/raw CHD (unitbytes=2048) or sub-sector unit (e.g. 512/1024). */
+        if ((IMAGE_SECTOR_BYTES % h->unitbytes) != 0
+            || (h->hunkbytes % IMAGE_SECTOR_BYTES) != 0
+            || (h->logicalbytes % IMAGE_SECTOR_BYTES) != 0) {
+            g_last_err_stage = 3;
+            g_last_err_detail = (int)h->unitbytes;
+            chd_close(chd);
+            return -2;
+        }
+        unit_stride = IMAGE_SECTOR_BYTES;
+        units_per_hunk = h->hunkbytes / IMAGE_SECTOR_BYTES;
+        sector_count = h->logicalbytes / IMAGE_SECTOR_BYTES;
+    } else {
+        /* CD-mode CHD (e.g. chdman createcd: unitbytes=2448, hunkbytes=8*2448). */
+        if (h->hunkbytes < h->unitbytes || (h->hunkbytes % h->unitbytes) != 0
+            || h->unitcount == 0
+            || h->unitcount > UINT64_MAX / IMAGE_SECTOR_BYTES) {
+            g_last_err_stage = 3;
+            g_last_err_detail = (int)h->unitbytes;
+            chd_close(chd);
+            return -2;
+        }
+        unit_stride = h->unitbytes;
+        units_per_hunk = h->hunkbytes / h->unitbytes;
+        sector_count = h->unitcount;
+    }
+
+    if (!sector_count || !units_per_hunk || (sector_count - 1) / units_per_hunk > UINT32_MAX) {
+        g_last_err_stage = 3;
+        g_last_err_detail = (int)h->hunkbytes;
+        chd_close(chd);
+        return -2;
+    }
+
     r = IR_CALLOC(1, sizeof(*r));
     if (!r) {
         g_last_err_stage = 4;
@@ -293,12 +340,41 @@ static int finish_open(image_reader **out, chd_file *chd) {
         return -3;
     }
     r->chd = chd;
-    r->bytes = h->logicalbytes;
+    r->sector_count = sector_count;
+    r->bytes = sector_count * IMAGE_SECTOR_BYTES;
     r->hunk_bytes = h->hunkbytes;
+    r->unit_stride = unit_stride;
+    r->unit_data_offset = 0;
+    r->units_per_hunk = units_per_hunk;
     r->slot_count = 1;
 #ifdef __PSP__
     r->psp_handle = NULL;
 #endif
+
+    /* For CD-mode CHDs (unitbytes > 2048, e.g. 2448), detect whether 2048-byte
+     * ISO9660 sector data sits at offset 0 (chdman createcd from .iso / MODE1),
+     * offset 16 (MODE1_RAW/2352), or offset 24 (MODE2_FORM1/2352) via PVD sector 16. */
+    if (r->unit_stride > IMAGE_SECTOR_BYTES && r->sector_count > 16u) {
+        uint32_t pvd_hunk = (uint32_t)(16u / r->units_per_hunk);
+        uint32_t pvd_unit = (uint32_t)(16u % r->units_per_hunk);
+        if (chd_read(r->chd, pvd_hunk, r->buffer) == CHDERR_NONE) {
+            const unsigned char *u = r->buffer + (size_t)pvd_unit * r->unit_stride;
+            if (memcmp(u + 1, "CD001", 5) == 0) {
+                r->unit_data_offset = 0;
+            } else if (r->unit_stride >= 16u + IMAGE_SECTOR_BYTES
+                       && memcmp(u + 16 + 1, "CD001", 5) == 0) {
+                r->unit_data_offset = 16u;
+            } else if (r->unit_stride >= 24u + IMAGE_SECTOR_BYTES
+                       && memcmp(u + 24 + 1, "CD001", 5) == 0) {
+                r->unit_data_offset = 24u;
+            }
+            r->slot_hunk[0] = pvd_hunk;
+            r->slot_stamp[0] = 1;
+            r->slot_valid[0] = 1;
+            r->lru_clock = 1;
+        }
+    }
+
     *out = r;
     return 0;
 }
@@ -486,9 +562,21 @@ int image_read(image_reader *r, uint64_t offset, void *dst, size_t bytes) {
         return -1;
     }
     while (bytes) {
-        uint32_t hunk = (uint32_t)(offset / r->hunk_bytes);
-        size_t inside = (size_t)(offset % r->hunk_bytes);
-        size_t n = r->hunk_bytes - inside;
+        uint32_t hunk;
+        size_t inside;
+        size_t n;
+        if (r->unit_stride == IMAGE_SECTOR_BYTES && r->unit_data_offset == 0) {
+            hunk = (uint32_t)(offset / r->hunk_bytes);
+            inside = (size_t)(offset % r->hunk_bytes);
+            n = r->hunk_bytes - inside;
+        } else {
+            uint64_t sector = offset / IMAGE_SECTOR_BYTES;
+            size_t in_sector = (size_t)(offset % IMAGE_SECTOR_BYTES);
+            uint32_t unit_in_hunk = (uint32_t)(sector % r->units_per_hunk);
+            hunk = (uint32_t)(sector / r->units_per_hunk);
+            inside = (size_t)unit_in_hunk * r->unit_stride + r->unit_data_offset + in_sector;
+            n = IMAGE_SECTOR_BYTES - in_sector;
+        }
         if (n > bytes) {
             n = bytes;
         }
