@@ -705,6 +705,18 @@ static void migrate_config_717(AdrenalineConfig717 *old, AdrenalineConfig *new) 
     new->magic[1] = ADRENALINE_CFG_MAGIC_2;
 }
 
+/** Settings of a new setup, and after a reset */
+void SetDefaultConfig(void) {
+    memset(&config, 0, sizeof(AdrenalineConfig));
+    config.magic[0] = ADRENALINE_CFG_MAGIC_1;
+    config.magic[1] = ADRENALINE_CFG_MAGIC_2;
+    config.no_smooth_graphics = 1;
+    config.psp_screen_scale_x = 2.0f;
+    config.psp_screen_scale_y = 2.0f;
+    config.ps1_screen_scale_x = 1.0f;
+    config.ps1_screen_scale_y = 1.0f;
+}
+
 /** Migrate the configuration if necessary */
 static void migrate_config() {
     switch (config.magic[1]) {
@@ -789,9 +801,12 @@ int module_start(SceSize args, void *argp) {
         "ux0:data/" ADRENALINE_TITLEID "/adrenaline.bin", &config, sizeof(AdrenalineConfig)
     );
     if (res < 0) {
-        ReadFile(
+        res = ReadFile(
             "ux0:app/" ADRENALINE_TITLEID "/adrenaline.bin", &config, sizeof(AdrenalineConfig)
         );
+    }
+    if (res <= 0) {
+        SetDefaultConfig();
     }
 
     migrate_config();

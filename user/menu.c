@@ -295,13 +295,7 @@ int ExitAdrenalineMenu(void) {
 }
 
 static int ResetAdrenalineSettings(void) {
-    memset(&config, 0, sizeof(AdrenalineConfig));
-    config.magic[0] = ADRENALINE_CFG_MAGIC_1;
-    config.magic[1] = ADRENALINE_CFG_MAGIC_2;
-    config.psp_screen_scale_x = 2.0f;
-    config.psp_screen_scale_y = 2.0f;
-    config.ps1_screen_scale_x = 1.0f;
-    config.ps1_screen_scale_y = 1.0f;
+    SetDefaultConfig();
     WriteFile("ux0:data/" ADRENALINE_TITLEID "/adrenaline.bin", &config, sizeof(AdrenalineConfig));
 
     SceIoStat stat;

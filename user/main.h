@@ -120,6 +120,8 @@ typedef struct {
 extern AdrenalineConfig config;
 extern SceUID usbdevice_modid;
 
+void SetDefaultConfig(void);
+
 extern int (*ScePspemuDivide)(uint64_t x, uint64_t y);
 extern int (*ScePspemuErrorExit)(int error);
 extern int (*ScePspemuConvertAddress)(uint32_t addr, int mode, uint32_t cache_size);

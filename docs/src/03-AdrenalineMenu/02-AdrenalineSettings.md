@@ -51,7 +51,7 @@ It offers these options:
 
 When enabled, apply a stronger smooth effect filter on top of the filter selected on [Graphical Filtering](#graphics-filtering) configuration.
 
-It has no effect on PSP games with `Integer Scaling` at the default screen scale.
+It is disabled by default, and has no effect on PSP games with `Integer Scaling` at the default screen scale.
 
 > [!TIP]
 > You can hide the Adrenaline Menu to better see the effects of this options by holding the **SQUARE** button.
