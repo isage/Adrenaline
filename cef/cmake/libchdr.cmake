@@ -40,7 +40,7 @@ if(NOT PSP_LIBGCC_RC EQUAL 0)
 endif()
 
 set(CHD_DECODER_FLAGS
-  -std=gnu11 -O2 -G0 -fno-pic -mno-check-zero-division -DNDEBUG
+  -std=gnu11 -Os -G0 -fno-pic -mno-check-zero-division -falign-functions -falign-jumps -falign-labels -falign-loops -freorder-blocks-algorithm=stc -DNDEBUG
   -ffunction-sections -fdata-sections -D_POSIX_C_SOURCE=200809L
   -DLOWRAM_TARGET=1 -DLOWRAM_TARGET_CHECKPOINT_STRIDE=512
   "-I${CHD_BITS_DIR}"
@@ -58,7 +58,7 @@ add_custom_command(
     -c "${CHD_BITS_DIR}/portable_unity.c" -o "${CHD_BUILD_DIR}/decoder.o"
   COMMAND "${PSP_GCC}" ${CHD_DECODER_FLAGS}
     -c "${CHD_BITS_DIR}/chd_port.c" -o "${CHD_BUILD_DIR}/allocator.o"
-  COMMAND "${PSP_GCC}" -std=gnu11 -O2 -G0 -fno-pic -mno-check-zero-division -DNDEBUG
+  COMMAND "${PSP_GCC}" -std=gnu11 -Os -G0 -fno-pic -mno-check-zero-division -DNDEBUG
     -ffunction-sections -fdata-sections
     -c "${CHD_BITS_DIR}/chd_kshim.c" -o "${CHD_BUILD_DIR}/kshim.o"
   COMMAND "${PSP_LD}" -r --gc-sections

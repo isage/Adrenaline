@@ -8,7 +8,7 @@ function(add_cef_prx NAME)
   add_prx_module(${NAME} exports.exp)
 
   target_sources(${NAME} PRIVATE ${ARG_SRC_FILES})
-  target_compile_options(${NAME} PRIVATE -Os -G0 -Wall -fno-pic -fshort-wchar ${ARG_COMPILE_OPS})
+  target_compile_options(${NAME} PRIVATE -Os -G0 -Wall -fno-pic -fshort-wchar -falign-functions -falign-jumps -falign-labels -falign-loops -freorder-blocks-algorithm=stc ${ARG_COMPILE_OPS})
   target_include_directories(${NAME} PRIVATE include)
 
   if(ARG_USER)
