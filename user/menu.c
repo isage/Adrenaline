@@ -88,7 +88,7 @@ static float flux_colors[] = {
 
 static char *graphics_options[] = {"Original",       "Bilinear",
                                    "Sharp bilinear", "Advanced AA",
-                                   "LCD3x",          "Sharp bilinear without scanlines",
+                                   "LCD3x",          "Integer Scaling",
                                    "Scale2x",        "Scale2x Plus",
                                    "Scale3x"};
 static char *flux_mode_options[] = {"None", "Yellow", "Blue", "Black"};
@@ -447,9 +447,9 @@ static void drawMenu(void) {
                 FONT_Y_LINE(17) + 10, ORANGE, FONT_SIZE, title
             );
         }
-        if (tab_sel == 2 && menu_sel == 2 && config.graphics_filtering == 5) {
-            char *title = (g_direct_sharp_scale_active) ? "Using IFTU Sharp Bilinear"
-                                                        : "Using vita2d Sharp Bilinear";
+        if (tab_sel == 2 && menu_sel == 2 && config.graphics_filtering == FILTER_INTEGER_SCALING) {
+            char *title = (g_direct_sharp_scale_active) ? "Using IFTU Integer Scaling"
+                                                        : "Using vita2d Integer Scaling";
             pgf_draw_text(
                 WINDOW_X
                     + ALIGN_CENTER(WINDOW_WIDTH, vita2d_pgf_text_width(font, FONT_SIZE, title)),
@@ -716,7 +716,8 @@ int AdrenalineDraw(SceSize args, void *argp) {
         SceAdrenaline *adrenaline = (SceAdrenaline *)CONVERT_ADDRESS(ADRENALINE_ADDRESS);
 
         int request_direct_sharp_scale =
-            !is_vita_tv && !adrenaline->pops_mode && !draw_native && config.graphics_filtering == 5
+            !is_vita_tv && !adrenaline->pops_mode && !draw_native
+            && config.graphics_filtering == FILTER_INTEGER_SCALING
             && config.no_smooth_graphics != 0 && config.flux_mode == FLUX_MODE_OFF
             && config.psp_screen_scale_x == 2.0f && config.psp_screen_scale_y == 2.0f;
 
@@ -830,7 +831,7 @@ int AdrenalineDraw(SceSize args, void *argp) {
             shader = advanced_aa_shader;
         } else if (config.graphics_filtering == 4) {
             shader = lcd3x_shader;
-        } else if (config.graphics_filtering == 5) {
+        } else if (config.graphics_filtering == FILTER_INTEGER_SCALING) {
             if (g_direct_sharp_scale_active) {
                 shader = opaque_shader;
             } else {
