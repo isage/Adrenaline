@@ -142,6 +142,9 @@ static MenuEntry settings_entries[] = {
      NULL,                                             0                                                                                                                                            },
 };
 
+// Position in settings_entries
+#define GRAPHICS_FILTERING_ENTRY 2
+
 static MenuEntry about_entries[] = {
 #if defined(NIGHTLY) && NIGHTLY == 1
     {"6.61 Adrenaline-" ADRENALINE_VERSION_MAJOR_STR "." ADRENALINE_VERSION_MINOR_STR
@@ -253,6 +256,16 @@ static int EnterAdrenalineMenu() {
         config.cfw_type = 0;
     } else {
         settings_entries[0].n_options = sizeof(cfwtype_options) / sizeof(char *);
+    }
+
+    // PSP and PS1 have their own filter, show the one of what is running
+    MenuEntry *filter_entry = &settings_entries[GRAPHICS_FILTERING_ENTRY];
+    if (adrenaline->pops_mode) {
+        filter_entry->name = "Graphics Filtering (PS1)";
+        filter_entry->value = &config.ps1_graphics_filtering;
+    } else {
+        filter_entry->name = "Graphics Filtering (PSP)";
+        filter_entry->value = &config.graphics_filtering;
     }
 
     return 0;
@@ -432,7 +445,9 @@ static void drawMenu(void) {
             );
         }
         // Info about Original filter
-        if (tab_sel == 2 && menu_sel == 2 && config.graphics_filtering == 0) {
+        uint8_t filter = *settings_entries[GRAPHICS_FILTERING_ENTRY].value;
+        int filter_selected = tab_sel == 2 && menu_sel == GRAPHICS_FILTERING_ENTRY;
+        if (filter_selected && filter == FILTER_ORIGINAL) {
             char *title = "All graphics related options are not taking effect with the Original "
                           "rendering mode.";
             pgf_draw_text(
@@ -441,7 +456,7 @@ static void drawMenu(void) {
                 FONT_Y_LINE(17) + 10, ORANGE, FONT_SIZE, title
             );
         }
-        if (tab_sel == 2 && menu_sel == 2 && config.graphics_filtering == FILTER_INTEGER_SCALING) {
+        if (filter_selected && filter == FILTER_INTEGER_SCALING) {
             char *title = (g_direct_sharp_scale_active) ? "Using IFTU Integer Scaling"
                                                         : "Using vita2d Integer Scaling";
             pgf_draw_text(
@@ -709,9 +724,12 @@ int AdrenalineDraw(SceSize args, void *argp) {
         int draw_native = *(uint32_t *)CONVERT_ADDRESS(DRAW_NATIVE);
         SceAdrenaline *adrenaline = (SceAdrenaline *)CONVERT_ADDRESS(ADRENALINE_ADDRESS);
 
+        int graphics_filtering = adrenaline->pops_mode ? config.ps1_graphics_filtering
+                                                       : config.graphics_filtering;
+
         int request_direct_sharp_scale =
             !is_vita_tv && !adrenaline->pops_mode && !draw_native
-            && config.graphics_filtering == FILTER_INTEGER_SCALING
+            && graphics_filtering == FILTER_INTEGER_SCALING
             && config.flux_mode == FLUX_MODE_OFF
             && config.psp_screen_scale_x == 2.0f && config.psp_screen_scale_y == 2.0f;
 
@@ -801,7 +819,7 @@ int AdrenalineDraw(SceSize args, void *argp) {
 
         // Do not draw if dialog is running
         if (sceCommonDialogIsRunning()
-            || ((config.graphics_filtering == FILTER_ORIGINAL || g_direct_sharp_scale_active)
+            || ((graphics_filtering == FILTER_ORIGINAL || g_direct_sharp_scale_active)
                 && menu_open == 0 && draw_native == 0)) {
             sceDisplayWaitVblankStart();
 
@@ -817,25 +835,25 @@ int AdrenalineDraw(SceSize args, void *argp) {
         vita2d_clear_screen();
 
         // Select shader
-        if (config.graphics_filtering == 1) {
+        if (graphics_filtering == 1) {
             shader = opaque_shader;
-        } else if (config.graphics_filtering == FILTER_SCANLINES) {
+        } else if (graphics_filtering == FILTER_SCANLINES) {
             shader = sharp_shader;
-        } else if (config.graphics_filtering == 3) {
+        } else if (graphics_filtering == 3) {
             shader = advanced_aa_shader;
-        } else if (config.graphics_filtering == 4) {
+        } else if (graphics_filtering == 4) {
             shader = lcd3x_shader;
-        } else if (config.graphics_filtering == FILTER_INTEGER_SCALING) {
+        } else if (graphics_filtering == FILTER_INTEGER_SCALING) {
             if (g_direct_sharp_scale_active) {
                 shader = opaque_shader;
             } else {
                 shader = sharp_simple_shader;
             }
-        } else if (config.graphics_filtering == 6) {
+        } else if (graphics_filtering == 6) {
             shader = scale2x_shader;
-        } else if (config.graphics_filtering == 7) {
+        } else if (graphics_filtering == 7) {
             shader = scale2x_plus_shader;
-        } else if (config.graphics_filtering == 8) {
+        } else if (graphics_filtering == 8) {
             shader = scale3x_shader;
         } else {
             shader = opaque_shader;
@@ -854,7 +872,7 @@ int AdrenalineDraw(SceSize args, void *argp) {
             vita2d_texture_set_filters(
                 pops_tex, SCE_GXM_TEXTURE_FILTER_LINEAR, SCE_GXM_TEXTURE_FILTER_LINEAR
             );
-        } else if (config.graphics_filtering == FILTER_BILINEAR) {
+        } else if (graphics_filtering == FILTER_BILINEAR) {
             vita2d_texture_set_filters(
                 psp_tex, SCE_GXM_TEXTURE_FILTER_LINEAR, SCE_GXM_TEXTURE_FILTER_LINEAR
             );

@@ -36,7 +36,8 @@
 #define MAX_NAME_LENGTH 256
 
 #define ADRENALINE_CFG_MAGIC_1 0x31483943
-#define ADRENALINE_CFG_MAGIC_2 0x8451860B
+#define ADRENALINE_CFG_MAGIC_2 0x8451860C
+#define ADRENALINE810_CFG_MAGIC_2 0x8451860B
 #define ADRENALINE717_CFG_MAGIC_2 0x334F4E33
 
 #define FLASH0_ARK_PATH "/PSP/SAVEDATA/ARK_01234/FLASH0.ARK"
@@ -115,6 +116,7 @@ typedef struct {
     float ps1_screen_scale_y;
     uint8_t cfw_type;
     uint8_t ef_location;
+    uint8_t ps1_graphics_filtering;
 } AdrenalineConfig;
 
 extern AdrenalineConfig config;

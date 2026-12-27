@@ -28,6 +28,8 @@ The available options are:
 
 Applies graphical filters in the Vita/PSTV screen while the Adrenaline App is open.
 
+PSP and PS1 have their own setting, and the menu shows the one of what is currently running. By default, `Integer Scaling` is used for PSP and `Original` for PS1.
+
 It offers these options:
 
 - **Original**: No filtering is applied; displays the original PSP graphics.
