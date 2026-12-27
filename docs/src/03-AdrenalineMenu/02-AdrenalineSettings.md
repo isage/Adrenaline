@@ -32,7 +32,7 @@ It offers these options:
 
 - **Original**: No filtering is applied; displays the original PSP graphics.
 - **Bilinear**: Smooths out pixel edges for a softer look.
-- **Sharp Bilinear**: Slightly sharper smoothing than bilinear and with scanline effect.
+- **Scanlines**: Slightly sharper smoothing than bilinear and with scanline effect.
 - **Advanced AA**: Advanced Anti-Aliasing. Reduces jagged edges, making graphics less blocky.
 - **LCD3x**: Simulates the look of an LCD screen, with subtle scanline effect.
 - **Integer Scaling**: Shows every pixel as a sharp block, without blur or scanlines.

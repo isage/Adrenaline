@@ -87,7 +87,7 @@ static float flux_colors[] = {
 };
 
 static char *graphics_options[] = {"Original",       "Bilinear",
-                                   "Sharp bilinear", "Advanced AA",
+                                   "Scanlines", "Advanced AA",
                                    "LCD3x",          "Integer Scaling",
                                    "Scale2x",        "Scale2x Plus",
                                    "Scale3x"};
@@ -825,7 +825,7 @@ int AdrenalineDraw(SceSize args, void *argp) {
         // Select shader
         if (config.graphics_filtering == 1) {
             shader = opaque_shader;
-        } else if (config.graphics_filtering == 2) {
+        } else if (config.graphics_filtering == FILTER_SCANLINES) {
             shader = sharp_shader;
         } else if (config.graphics_filtering == 3) {
             shader = advanced_aa_shader;
