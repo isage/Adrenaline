@@ -4,15 +4,15 @@ all:
 	cmake --build build
 
 cmake:
-	cmake -S cef -B cef/build -DCMAKE_BUILD_TYPE=Release -DUSE_PSP_PACKER=1
+	cmake -S cef -B cef/build -DCMAKE_BUILD_TYPE=Release -DUSE_PSP_PACKER=1 -DENABLE_CHD=1
 	cmake --build cef/build -j
 	cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
 	cmake --build build -j
 
 cmake-debug:
-	cmake -S cef -B cef/build -DCMAKE_BUILD_TYPE=Release -DUSE_PSP_PACKER=1 -DDEBUG=2 -DSYSTEMCTRL_DEBUG=3
+	cmake -S cef -B cef/build -DCMAKE_BUILD_TYPE=Release -DUSE_PSP_PACKER=1 -DENABLE_CHD=1 -DDEBUG=2 -DSYSTEMCTRL_DEBUG=3
 	cmake --build cef/build -j
-	cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DDEBUG=1
+	cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
 	cmake --build build -j
 
 clean:
