@@ -11,3 +11,18 @@ index 86825e3..87fdff2 100644
  	++*unicode;
  	if (!(byte & 0x80)) {
  		return byte;
+diff --git a/libvita2d/source/vita2d_texture.c b/libvita2d/source/vita2d_texture.c
+index fca41e4..c1f120e 100644
+--- a/libvita2d/source/vita2d_texture.c
++++ b/libvita2d/source/vita2d_texture.c
+@@ -291,6 +291,10 @@ void vita2d_free_texture(vita2d_texture *texture)
+ 		if (texture->palette_UID) {
+ 			gpu_free(texture->palette_UID);
+ 		}
++		if (texture->gxm_rtgt) {
++			sceGxmDestroyRenderTarget(texture->gxm_rtgt);
++		}
++		gpu_free(texture->depth_UID);
+ 		gpu_free(texture->data_UID);
+ 		free(texture);
+ 	}
