@@ -125,10 +125,6 @@ static MenuEntry settings_entries[] = {
      NULL,                                             0                                                                                                                                            },
     {     "Screen Scale Y (PSP)",    MENU_ENTRY_TYPE_SCALE,      0,                    NULL, (uint8_t *)&config.psp_screen_scale_y,
      NULL,                                             0                                                                                                                                            },
-    {     "Screen Scale X (PS1)",    MENU_ENTRY_TYPE_SCALE,      0,                    NULL, (uint8_t *)&config.ps1_screen_scale_x,
-     NULL,                                             0                                                                                                                                            },
-    {     "Screen Scale Y (PS1)",    MENU_ENTRY_TYPE_SCALE,      0,                    NULL, (uint8_t *)&config.ps1_screen_scale_y,
-     NULL,                                             0                                                                                                                                            },
     {                         "",     MENU_ENTRY_TYPE_TEXT,  WHITE,                    NULL,                                  NULL,              NULL,                                             0},
     {    "Memory Stick Location",   MENU_ENTRY_TYPE_OPTION,      0,                    NULL,                   &config.ms_location,
      ms_location_options, sizeof(ms_location_options) / sizeof(char **)                                                                                                                             },
@@ -142,8 +138,10 @@ static MenuEntry settings_entries[] = {
      NULL,                                             0                                                                                                                                            },
 };
 
-// Position in settings_entries
+// Positions in settings_entries
 #define GRAPHICS_FILTERING_ENTRY 2
+#define SCREEN_SCALE_X_ENTRY 5
+#define SCREEN_SCALE_Y_ENTRY 6
 
 static MenuEntry about_entries[] = {
 #if defined(NIGHTLY) && NIGHTLY == 1
@@ -258,14 +256,24 @@ static int EnterAdrenalineMenu() {
         settings_entries[0].n_options = sizeof(cfwtype_options) / sizeof(char *);
     }
 
-    // PSP and PS1 have their own filter, show the one of what is running
-    MenuEntry *filter_entry = &settings_entries[GRAPHICS_FILTERING_ENTRY];
+    // PSP and PS1 have their own filter and scale, show the ones of what is running
+    MenuEntry *filter = &settings_entries[GRAPHICS_FILTERING_ENTRY];
+    MenuEntry *scale_x = &settings_entries[SCREEN_SCALE_X_ENTRY];
+    MenuEntry *scale_y = &settings_entries[SCREEN_SCALE_Y_ENTRY];
     if (adrenaline->pops_mode) {
-        filter_entry->name = "Graphics Filtering (PS1)";
-        filter_entry->value = &config.ps1_graphics_filtering;
+        filter->name = "Graphics Filtering (PS1)";
+        filter->value = &config.ps1_graphics_filtering;
+        scale_x->name = "Screen Scale X (PS1)";
+        scale_x->value = (uint8_t *)&config.ps1_screen_scale_x;
+        scale_y->name = "Screen Scale Y (PS1)";
+        scale_y->value = (uint8_t *)&config.ps1_screen_scale_y;
     } else {
-        filter_entry->name = "Graphics Filtering (PSP)";
-        filter_entry->value = &config.graphics_filtering;
+        filter->name = "Graphics Filtering (PSP)";
+        filter->value = &config.graphics_filtering;
+        scale_x->name = "Screen Scale X (PSP)";
+        scale_x->value = (uint8_t *)&config.psp_screen_scale_x;
+        scale_y->name = "Screen Scale Y (PSP)";
+        scale_y->value = (uint8_t *)&config.psp_screen_scale_y;
     }
 
     return 0;
@@ -508,11 +516,12 @@ static void ctrlMenu(void) {
         }
 
         // SQUARE on Settings tab when on graphical options (filter, screen scale).
-        if (pressed_pad[PAD_SQUARE] && tab_sel == 2 && menu_sel >= 1 && menu_sel <= 7) {
+        int graphical_option =
+            tab_sel == 2 && menu_sel >= GRAPHICS_FILTERING_ENTRY && menu_sel <= SCREEN_SCALE_Y_ENTRY;
+        if (pressed_pad[PAD_SQUARE] && graphical_option) {
             g_hide_menu = 1;
         }
-        if (released_pad[PAD_SQUARE] || tab_sel != 2
-            || (tab_sel == 2 && (menu_sel < 1 || menu_sel > 7))) {
+        if (released_pad[PAD_SQUARE] || !graphical_option) {
             g_hide_menu = 0;
         }
     }

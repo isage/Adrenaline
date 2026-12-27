@@ -76,12 +76,16 @@ The available options are:
 
 Allows to adjust the horizontal (X) and vertical (Y) scaling of the PSP screen within Adrenaline on XMB/VSH and PSP games/homebrew/applications. This allows you to change the size and aspect ratio of the application display to better fit your Vita/PSTV screen and/or the users' preferences.
 
+The menu shows this option when a PS1 game is not running.
+
 > [!TIP]
 > You can hide the Adrenaline Menu to better see the effects of this options by holding the **SQUARE** button.
 
 ## Screen Scale X/Y (PS1)
 
 Same as [Screen Scale X/Y (PSP)](#screen-scale-xy-psp), but exclusively on PS1 games/homebrew.
+
+The menu shows this option while a PS1 game is running.
 
 > [!TIP]
 > You can hide the Adrenaline Menu to better see the effects of this options by holding the **SQUARE** button.
