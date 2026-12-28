@@ -1,6 +1,17 @@
 # Changelog
 ---
 
+## Unreleased
+
+### Adrenaline
+- Improve the interlaced desync frames on interlaced UMD Movies.
+- Fix PSPemu hanging on launch after `Exit PSPemu Application`.
+- Fix savestate thumbnail being deallocated while they are still being drawn.
+- Fix memory leak on vita2d textures.
+- Fix venezia clock not being reset on exit.
+
+### Epinephrine
+
 ## v8.1.0
 
 ### Adrenaline
