@@ -28,14 +28,18 @@
 PSP_MODULE_INFO(LIBCHD_MODULE_NAME, 0x1006, 1, 0);
 
 int module_start(SceSize args, void *argp) {
-    (void)args;
-    (void)argp;
-
     logInit("ms0:/log_libchd.txt");
 
     // Stay resident in VSH so vshctrl can enumerate/read .chd images (and VSHUMD mounts work).
     if (sceKernelApplicationType() == PSP_INIT_KEYCONFIG_VSH) {
         logmsg("libchd started (VSH)\n");
+        return 0;
+    }
+
+    // Stay resident when loaded on-demand for a .chd path (e.g. ISO -> CHD swap).
+    if (args > 0 && argp != NULL && ((const char *)argp)[args - 1] == '\0'
+        && chd_is_path((const char *)argp)) {
+        logmsg("libchd started (on-demand: %s)\n", (const char *)argp);
         return 0;
     }
 

@@ -33,19 +33,52 @@
 
 #include "iso_common.h"
 #include <adrenaline_log.h>
+#include <string.h>
 
 #ifdef ADRENALINE_CHD
 #include <limits.h>
 #include <psploadcore.h>
+#include <pspmodulemgr.h>
+#include <pspsdk.h>
 #include <libchd.h>
+
+#define LIBCHD_PRX_PATH "flash0:/kd/libchd.prx"
+
 static chd_data *g_iso_chd = NULL;
 
 static int is_libchd_available(void) {
     return sceKernelFindModuleByName(LIBCHD_MODULE_NAME) != NULL;
 }
-#endif
 
-#include <string.h>
+static int ensure_libchd_available(const char *path) {
+    if (is_libchd_available()) {
+        return 1;
+    }
+
+    u32 k1 = pspSdkSetK1(0);
+    SceUID modid = sceKernelLoadModule(LIBCHD_PRX_PATH, 0, NULL);
+    if (modid >= 0) {
+        int status = 0;
+        SceSize arglen = (path != NULL) ? (SceSize)(strlen(path) + 1) : 0;
+        int res = sceKernelStartModule(modid, arglen, (void *)path, &status, NULL);
+        if (res < 0) {
+            logmsg(
+                "[ERROR]: %s: sceKernelStartModule(%s) failed: 0x%08X\n",
+                __func__, LIBCHD_PRX_PATH, res
+            );
+            sceKernelUnloadModule(modid);
+        }
+    } else {
+        logmsg(
+            "[ERROR]: %s: sceKernelLoadModule(%s) failed: 0x%08X\n",
+            __func__, LIBCHD_PRX_PATH, modid
+        );
+    }
+    pspSdkSetK1(k1);
+
+    return is_libchd_available();
+}
+#endif
 
 // Iso filename
 char g_iso_fn[256] = {0};
@@ -269,6 +302,9 @@ int iso_open(void) {
     if (g_iso_chd != NULL) {
         chd_data_close(g_iso_chd);
         g_iso_chd = NULL;
+        if (!chd_is_path(g_iso_fn) && is_libchd_available()) {
+            chd_data_kernel_shutdown();
+        }
     }
 #endif
 
@@ -282,7 +318,7 @@ int iso_open(void) {
 
 #ifdef ADRENALINE_CHD
     if (chd_is_path(g_iso_fn)) {
-        if (!is_libchd_available()) {
+        if (!ensure_libchd_available(g_iso_fn)) {
             g_total_sectors = -1;
             return SCE_ENODEV;
         }
@@ -389,7 +425,7 @@ int iso_read(IoReadArg *args) {
     int ret;
 #ifdef ADRENALINE_CHD
     if (chd_is_path(g_iso_fn)) {
-        if (!is_libchd_available()) {
+        if (!ensure_libchd_available(g_iso_fn)) {
             return SCE_ENODEV;
         }
         ret = -1;
