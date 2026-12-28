@@ -113,6 +113,9 @@ jobs:
           sha="${{ steps.vars.outputs.sha_short }}"
           sed -r -i "s|^(#define[[:space:]]+EPI_NIGHTLY_VER[[:space:]]+\")([0-9]+)(\")|\1${sha}\3|" adrenaline_version.h
 
+      - name: Install Vita3K-Shacc and Vita firmware
+        run: bash .github/scripts/setup-shacc.sh
+
       - name: Build eCFW
         run: |
             psp-cmake -S cef -B cef/build -DCMAKE_BUILD_TYPE=Release -DNIGHTLY=1
@@ -121,7 +124,9 @@ jobs:
       # FIXME: re-add -DCEF_CMAKE=1
       - name: Build VPK
         run: |
-          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DNIGHTLY=1
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DNIGHTLY=1 \
+            -DGE_SHADER_COMPILER="$RUNNER_TEMP/Vita3K-Shacc-linux-x86_64/vita3k-shacc" \
+            -DGE_SHACC_CONFIG="$GE_SHACC_CONFIG"
           cmake --build build
           mv build/bubble/Adrenaline.vpk build/bubble/Adrenaline-nightly.vpk
 
@@ -179,6 +184,9 @@ jobs:
           sed -r -i "s|^(#define[[:space:]]+EPI_NIGHTLY_VER[[:space:]]+\")([0-9]+)(\")|\1${sha}\3|" adrenaline_version.h
 
 
+      - name: Install Vita3K-Shacc and Vita firmware
+        run: bash .github/scripts/setup-shacc.sh
+
       - name: Build eCFW
         run: |
             psp-cmake -S cef -B cef/build -DNIGHTLY=1 -DDEBUG=2 -DSYSTEMCTRL_DEBUG=3 -DPENTAZEMIN_DEBUG=3
@@ -186,7 +194,9 @@ jobs:
 
       - name: Build VPK
         run: |
-          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DNIGHTLY=1
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DNIGHTLY=1 \
+            -DGE_SHADER_COMPILER="$RUNNER_TEMP/Vita3K-Shacc-linux-x86_64/vita3k-shacc" \
+            -DGE_SHACC_CONFIG="$GE_SHACC_CONFIG"
           cmake --build build -j
           mv build/bubble/Adrenaline.vpk build/bubble/Adrenaline-nightly-DEBUG.vpk
 
