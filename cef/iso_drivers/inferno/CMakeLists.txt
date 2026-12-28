@@ -2,7 +2,7 @@ set(INFERNO_CHD_STUBS)
 set(INFERNO_CHD_DEFS)
 
 if(ENABLE_CHD)
-  list(APPEND INFERNO_CHD_STUBS libchd_stub)
+  list(APPEND INFERNO_CHD_STUBS libchd_stub pspmodulemgr_kernel)
   list(APPEND INFERNO_CHD_DEFS ADRENALINE_CHD)
 endif()
 

@@ -1,9 +1,3 @@
-set_source_files_properties(
-  ../../bits/chd/chd_data.c
-  ../../bits/chd/chd_image_reader.c
-  PROPERTIES COMPILE_OPTIONS "-Os"
-)
-
 add_cef_prx(libchd
   SRC_FILES
     src/main.c

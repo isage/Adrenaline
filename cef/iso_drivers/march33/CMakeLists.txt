@@ -2,7 +2,7 @@ set(MARCH33_CHD_STUBS)
 set(MARCH33_CHD_DEFS)
 
 if(ENABLE_CHD)
-  list(APPEND MARCH33_CHD_STUBS libchd_stub)
+  list(APPEND MARCH33_CHD_STUBS libchd_stub pspmodulemgr_kernel)
   list(APPEND MARCH33_CHD_DEFS ADRENALINE_CHD)
 endif()
 
