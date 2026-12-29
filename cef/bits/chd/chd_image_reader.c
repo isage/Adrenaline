@@ -205,14 +205,15 @@ static int psp_seek(void *file, int64_t offset, int whence) {
         case SEEK_CUR:
             target = f->pos + offset;
             break;
-        case SEEK_END: {
-            uint64_t sz = psp_size(f);
-            if (sz == UINT64_MAX) {
-                return -1;
+        case SEEK_END:
+            {
+                uint64_t sz = psp_size(f);
+                if (sz == UINT64_MAX) {
+                    return -1;
+                }
+                target = (int64_t)sz + offset;
+                break;
             }
-            target = (int64_t)sz + offset;
-            break;
-        }
         default:
             return -1;
     }
@@ -291,8 +292,7 @@ static int finish_open(image_reader **out, chd_file *chd) {
 
     if (h->unitbytes <= IMAGE_SECTOR_BYTES) {
         /* Standard DVD/raw CHD (unitbytes=2048) or sub-sector unit (e.g. 512/1024). */
-        if ((IMAGE_SECTOR_BYTES % h->unitbytes) != 0
-            || (h->hunkbytes % IMAGE_SECTOR_BYTES) != 0
+        if ((IMAGE_SECTOR_BYTES % h->unitbytes) != 0 || (h->hunkbytes % IMAGE_SECTOR_BYTES) != 0
             || (h->logicalbytes % IMAGE_SECTOR_BYTES) != 0) {
             g_last_err_stage = 3;
             g_last_err_detail = (int)h->unitbytes;
@@ -304,8 +304,7 @@ static int finish_open(image_reader **out, chd_file *chd) {
         sector_count = h->logicalbytes / IMAGE_SECTOR_BYTES;
     } else {
         /* CD-mode CHD (e.g. chdman createcd: unitbytes=2448, hunkbytes=8*2448). */
-        if (h->hunkbytes < h->unitbytes || (h->hunkbytes % h->unitbytes) != 0
-            || h->unitcount == 0
+        if (h->hunkbytes < h->unitbytes || (h->hunkbytes % h->unitbytes) != 0 || h->unitcount == 0
             || h->unitcount > UINT64_MAX / IMAGE_SECTOR_BYTES) {
             g_last_err_stage = 3;
             g_last_err_detail = (int)h->unitbytes;

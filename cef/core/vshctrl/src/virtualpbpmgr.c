@@ -49,17 +49,17 @@ static SceUID g_vpsema = -1;
 static int g_index;
 
 #ifdef ADRENALINE_CHD
-#define CHD_XMB_CACHE_MAGIC   0x43484458u /* 'CHDX' */
+#define CHD_XMB_CACHE_MAGIC 0x43484458u /* 'CHDX' */
 #define CHD_XMB_CACHE_VERSION 1u
-#define CHD_XMB_ASSET_COUNT   5
+#define CHD_XMB_ASSET_COUNT 5
 #define CHD_XMB_COPY_BUF_SIZE 4096
 
 enum {
     CHD_XMB_ASSET_ICON0 = 0,
     CHD_XMB_ASSET_ICON1 = 1,
-    CHD_XMB_ASSET_PIC0  = 2,
-    CHD_XMB_ASSET_PIC1  = 3,
-    CHD_XMB_ASSET_SND0  = 4,
+    CHD_XMB_ASSET_PIC0 = 2,
+    CHD_XMB_ASSET_PIC1 = 3,
+    CHD_XMB_ASSET_SND0 = 4,
 };
 
 static const u32 g_chd_xmb_asset_max[CHD_XMB_ASSET_COUNT] = {
@@ -103,9 +103,8 @@ static void chd_xmb_cache_ensure_dir(const char *isofile) {
 }
 
 static void chd_xmb_cache_path(const char *isofile, char *out, size_t out_sz) {
-    const char *base = (strncmp(isofile, "ef0:", 4) == 0)
-                           ? "ef0:/PSP/SYSTEM/chdcache"
-                           : "ms0:/PSP/SYSTEM/chdcache";
+    const char *base = (strncmp(isofile, "ef0:", 4) == 0) ? "ef0:/PSP/SYSTEM/chdcache"
+                                                          : "ms0:/PSP/SYSTEM/chdcache";
     snprintf(out, out_sz, "%s/%08X.bin", base, (unsigned int)chd_xmb_hash_path(isofile));
 }
 
@@ -245,7 +244,8 @@ static int chd_xmb_cache_read(const VirtualPbp *pbp, int asset_idx, int base, vo
         || hdr.orig_size[CHD_XMB_ASSET_ICON1] != (u32)((pbp->i1pmf_size > 0) ? pbp->i1pmf_size : 0)
         || hdr.orig_size[CHD_XMB_ASSET_PIC0] != (u32)((pbp->p0png_size > 0) ? pbp->p0png_size : 0)
         || hdr.orig_size[CHD_XMB_ASSET_PIC1] != (u32)((pbp->p1png_size > 0) ? pbp->p1png_size : 0)
-        || hdr.orig_size[CHD_XMB_ASSET_SND0] != (u32)((pbp->s0at3_size > 0) ? pbp->s0at3_size : 0)) {
+        || hdr.orig_size[CHD_XMB_ASSET_SND0]
+               != (u32)((pbp->s0at3_size > 0) ? pbp->s0at3_size : 0)) {
         sceIoClose(cfd);
         return 0;
     }
@@ -649,8 +649,7 @@ int virtualpbp_read(SceUID fd, void *data, SceSize size) {
             read += n;
         }
 
-        if (remaining > 0
-            && (g_vpbps[fd].filepointer >= g_vpbps[fd].header[2])
+        if (remaining > 0 && (g_vpbps[fd].filepointer >= g_vpbps[fd].header[2])
             && (g_vpbps[fd].filepointer < g_vpbps[fd].header[3])) {
             sfo_set_string_param("TITLE", g_vpbps[fd].sfotitle);
 
@@ -706,8 +705,7 @@ int virtualpbp_read(SceUID fd, void *data, SceSize size) {
             read += n;
         }
 
-        if (remaining > 0
-            && (g_vpbps[fd].filepointer >= g_vpbps[fd].header[3])
+        if (remaining > 0 && (g_vpbps[fd].filepointer >= g_vpbps[fd].header[3])
             && (g_vpbps[fd].filepointer < g_vpbps[fd].header[4])) {
             base = g_vpbps[fd].filepointer - g_vpbps[fd].header[3];
 
@@ -726,8 +724,7 @@ int virtualpbp_read(SceUID fd, void *data, SceSize size) {
             read += n;
         }
 
-        if (remaining > 0
-            && (g_vpbps[fd].filepointer >= g_vpbps[fd].header[4])
+        if (remaining > 0 && (g_vpbps[fd].filepointer >= g_vpbps[fd].header[4])
             && (g_vpbps[fd].filepointer < g_vpbps[fd].header[5])) {
             base = g_vpbps[fd].filepointer - g_vpbps[fd].header[4];
 
@@ -746,8 +743,7 @@ int virtualpbp_read(SceUID fd, void *data, SceSize size) {
             read += n;
         }
 
-        if (remaining > 0
-            && (g_vpbps[fd].filepointer >= g_vpbps[fd].header[5])
+        if (remaining > 0 && (g_vpbps[fd].filepointer >= g_vpbps[fd].header[5])
             && (g_vpbps[fd].filepointer < g_vpbps[fd].header[6])) {
             base = g_vpbps[fd].filepointer - g_vpbps[fd].header[5];
 
@@ -766,8 +762,7 @@ int virtualpbp_read(SceUID fd, void *data, SceSize size) {
             read += n;
         }
 
-        if (remaining > 0
-            && (g_vpbps[fd].filepointer >= g_vpbps[fd].header[6])
+        if (remaining > 0 && (g_vpbps[fd].filepointer >= g_vpbps[fd].header[6])
             && (g_vpbps[fd].filepointer < g_vpbps[fd].header[7])) {
             base = g_vpbps[fd].filepointer - g_vpbps[fd].header[6];
 
@@ -786,8 +781,7 @@ int virtualpbp_read(SceUID fd, void *data, SceSize size) {
             read += n;
         }
 
-        if (remaining > 0
-            && (g_vpbps[fd].filepointer >= g_vpbps[fd].header[7])
+        if (remaining > 0 && (g_vpbps[fd].filepointer >= g_vpbps[fd].header[7])
             && (g_vpbps[fd].filepointer < g_vpbps[fd].header[8])) {
             base = g_vpbps[fd].filepointer - g_vpbps[fd].header[7];
 

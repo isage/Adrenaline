@@ -36,11 +36,11 @@
 #include <string.h>
 
 #ifdef ADRENALINE_CHD
+#include <libchd.h>
 #include <limits.h>
 #include <psploadcore.h>
 #include <pspmodulemgr.h>
 #include <pspsdk.h>
-#include <libchd.h>
 
 #define LIBCHD_PRX_PATH "flash0:/kd/libchd.prx"
 
@@ -63,15 +63,15 @@ static int ensure_libchd_available(const char *path) {
         int res = sceKernelStartModule(modid, arglen, (void *)path, &status, NULL);
         if (res < 0) {
             logmsg(
-                "[ERROR]: %s: sceKernelStartModule(%s) failed: 0x%08X\n",
-                __func__, LIBCHD_PRX_PATH, res
+                "[ERROR]: %s: sceKernelStartModule(%s) failed: 0x%08X\n", __func__, LIBCHD_PRX_PATH,
+                res
             );
             sceKernelUnloadModule(modid);
         }
     } else {
         logmsg(
-            "[ERROR]: %s: sceKernelLoadModule(%s) failed: 0x%08X\n",
-            __func__, LIBCHD_PRX_PATH, modid
+            "[ERROR]: %s: sceKernelLoadModule(%s) failed: 0x%08X\n", __func__, LIBCHD_PRX_PATH,
+            modid
         );
     }
     pspSdkSetK1(k1);
