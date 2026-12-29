@@ -185,6 +185,9 @@ static TabEntry tab_entries[] = {
 #define N_TABS (sizeof(tab_entries) / sizeof(TabEntry))
 #define TAB_SIZE (WINDOW_WIDTH / N_TABS)
 
+// Height of an empty menu line, about half of a normal one
+#define EMPTY_LINE_SPACE 12.0f
+
 static AdrenalineConfig old_config;
 static int tab_sel = 0;
 static int menu_sel = 0;
@@ -405,9 +408,9 @@ static void drawMenu(void) {
     // Draw entries
     MenuEntry *menu_entries = tab_entries[tab_sel].entries;
     if (menu_entries) {
-        for (i = 0; i < tab_entries[tab_sel].n_entries; i++) {
-            float y = (tab_sel == 0) ? FONT_Y_LINE(3 + i) : FONT_Y_LINE(2 + i);
+        float y = (tab_sel == 0) ? FONT_Y_LINE(3) : FONT_Y_LINE(2);
 
+        for (i = 0; i < tab_entries[tab_sel].n_entries; i++) {
             uint32_t color = WHITE;
             if (menu_entries[i].type == MENU_ENTRY_TYPE_TEXT
                 || menu_entries[i].type == MENU_ENTRY_TYPE_CALLBACK) {
@@ -451,6 +454,8 @@ static void drawMenu(void) {
                     );
                 }
             }
+
+            y += (menu_entries[i].name[0] == '\0') ? EMPTY_LINE_SPACE : FONT_Y_SPACE;
         }
         // Info about PSP CFW change
         if (tab_sel == 2 && menu_sel == 0) {
