@@ -32,7 +32,7 @@ int sceUmdActivate(const int mode, const char *aliasname) {
     int k1 = pspSdkSetK1(0);
     int res = 0;
 
-    if (strcmp(aliasname, "disc0:") == 0) {
+    if (g_iso_opened && strcmp(aliasname, "disc0:") == 0) {
         u32 unk = 1;
         int report_callback = !(g_drivestat & PSP_UMD_READY);
 
@@ -220,7 +220,13 @@ static int WaitDriveStat(int stat, SceUInt timer, int cb) {
     if (stat
         & (PSP_UMD_NOT_PRESENT | PSP_UMD_PRESENT | PSP_UMD_INITING | PSP_UMD_INITED
            | PSP_UMD_READY)) {
-        if (stat & PSP_UMD_READY) {
+        if (g_iso_fn[0] == '\0') {
+            // No disc: never report it as ready, only wait
+            if (!(g_drivestat & stat)) {
+                wait_sema = (cb) ? sceKernelWaitSemaCB : sceKernelWaitSema;
+                wait_sema(g_mediaman_sema, 1, (timer != 0) ? &timer : NULL);
+            }
+        } else if (stat & PSP_UMD_READY) {
             g_drivestat |= PSP_UMD_READY;
         } else if (stat & (PSP_UMD_PRESENT | PSP_UMD_INITED)) {
         } else if (stat & (PSP_UMD_NOT_PRESENT | PSP_UMD_INITING)) {
@@ -318,8 +324,23 @@ int sceUmd_040A7090(int error) {
     return error;
 }
 
+static u32 g_suspend_resume_mode = 0;
+
+/* Used by vshbridge */
+u32 sceUmdGetSuspendResumeMode(void) {
+    return g_suspend_resume_mode;
+}
+
+void sceUmdSetSuspendResumeMode(u32 mode) {
+    g_suspend_resume_mode = mode;
+}
+
 int InitMediaMan() {
-    g_drivestat = PSP_UMD_READY | PSP_UMD_INITED | PSP_UMD_PRESENT;
+    if (g_iso_fn[0] != '\0') {
+        g_drivestat = PSP_UMD_READY | PSP_UMD_INITED | PSP_UMD_PRESENT;
+    } else {
+        g_drivestat = PSP_UMD_INITING;
+    }
     g_umdcallback = -1;
     g_errorstat = 0;
 

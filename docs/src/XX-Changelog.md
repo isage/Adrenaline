@@ -11,6 +11,7 @@
 - Fix venezia clock not being reset on exit.
 
 ### Epinephrine
+- Fix march33 and minimal_edition ISO drivers hanging on game exit.
 
 ## v8.1.0
 

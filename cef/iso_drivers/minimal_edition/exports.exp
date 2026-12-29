@@ -26,6 +26,8 @@ PSP_EXPORT_FUNC_NID(sceUmdReplacePermit		, 0x0B14CE61 )
 PSP_EXPORT_FUNC_NID(sceUmdDeactivate		, 0xE83742BA )
 PSP_EXPORT_FUNC_NID(sceUmdWaitDriveStatWithTimer, 0x8DCFBA06 )
 PSP_EXPORT_FUNC_NID(sceUmdWaitDriveStatCB	, 0x98AFBD10 )
+PSP_EXPORT_FUNC_NID(sceUmdGetSuspendResumeMode	, 0x899B5C41 )
+PSP_EXPORT_FUNC_NID(sceUmdSetSuspendResumeMode	, 0x816E656B )
 PSP_EXPORT_END
 
 PSP_EXPORT_START(sceUmdUser , 0x11 , 0x4001)

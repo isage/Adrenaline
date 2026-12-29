@@ -24,8 +24,23 @@ static int g_umdcbid = -1;
 static int g_umd_error_stat = 0;
 static int g_umd_sema_id = 0;
 
+static u32 g_suspend_resume_mode = 0;
+
+/* Used by vshbridge */
+u32 sceUmdGetSuspendResumeMode(void) {
+    return g_suspend_resume_mode;
+}
+
+void sceUmdSetSuspendResumeMode(u32 mode) {
+    g_suspend_resume_mode = mode;
+}
+
 int sceUmd_Init() {
-    g_umd_status = PSP_UMD_READY | PSP_UMD_INITED | PSP_UMD_PRESENT;
+    if (g_iso_fn[0] != '\0') {
+        g_umd_status = PSP_UMD_READY | PSP_UMD_INITED | PSP_UMD_PRESENT;
+    } else {
+        g_umd_status = PSP_UMD_INITING;
+    }
     g_umd_error_stat = 0;
     g_umdcbid = -1;
 
@@ -83,7 +98,7 @@ int sceUmdActivate(int unit, const char *drive) {
     int res = 0;
     int sp = 1;
 
-    if (strcmp(drive, "disc0:") != 0) {
+    if (!g_iso_opened || strcmp(drive, "disc0:") != 0) {
         pspSdkSetK1(k1);
         res = SCE_EINVAL;
         goto exit;
@@ -123,18 +138,28 @@ int sceUmdDeactivate(int unit, const char *drive) {
 
 int WaitDriveStat(int stat, SceUInt timeout, int flag) {
     int k1 = pspSdkSetK1(0);
-    u32 sp = timeout;
+    SceUInt sp = timeout;
     int ret = 0;
 
     if (stat
         & (PSP_UMD_NOT_PRESENT | PSP_UMD_PRESENT | PSP_UMD_INITING | PSP_UMD_INITED
            | PSP_UMD_READY)) {
-        if (stat & PSP_UMD_READY) {
+        if (g_iso_fn[0] == '\0') {
+            // No disc: never report it as ready, only wait
+            if (!(g_umd_status & stat)) {
+                if (flag) {
+                    sceKernelWaitSemaCB(g_umd_sema_id, 1, sp ? &sp : NULL);
+                } else {
+                    sceKernelWaitSema(g_umd_sema_id, 1, sp ? &sp : NULL);
+                }
+            }
+
+        } else if (stat & PSP_UMD_READY) {
             g_umd_status |= PSP_UMD_READY;
 
         } else if (!(stat & (PSP_UMD_INITED | PSP_UMD_PRESENT))) {
             if (stat & (PSP_UMD_INITING | PSP_UMD_NOT_PRESENT)) {
-                int (*WaitSema)(SceUID id, int signal, u32 *timeout);
+                int (*WaitSema)(SceUID id, int signal, SceUInt *timeout);
 
                 if (flag) {
                     WaitSema = (void *)sceKernelWaitSemaCB;

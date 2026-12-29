@@ -279,7 +279,8 @@ static int umd_init(PspIoDrvArg *arg) {
         return g_umd_sema;
     }
 
-    while (!g_iso_opened) {
+    // No ISO when booting VSH or homebrew, don't wait for one
+    while (g_iso_fn[0] != '\0' && !g_iso_opened) {
         logmsg4("[INFO]: %s: Attempting to open iso.\n", __func__);
         iso_open();
         sceKernelDelayThread(20000);
@@ -287,7 +288,9 @@ static int umd_init(PspIoDrvArg *arg) {
 
     memset(&g_descriptors, 0, sizeof(g_descriptors));
 
-    umd_read_pvd();
+    if (g_iso_opened) {
+        umd_read_pvd();
+    }
 
     logmsg4("[INFO]: %s: end.\n", __func__);
     return 0;
@@ -795,11 +798,6 @@ int InitUmd9660() {
 
     // Get ISO path
     isoSetUmdFile(sctrlSEGetUmdFile());
-
-    // Leave NP9660 alone, we got no ISO
-    if (g_iso_fn[0] == 0) {
-        return SCE_ENOMEDIUM;
-    }
 
     logmsg("[INFO]: Start UMDemu File: %s\n", g_iso_fn);
 
