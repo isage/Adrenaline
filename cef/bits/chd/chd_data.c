@@ -64,11 +64,11 @@ static void chd_log_err(const char *tag, int code, const char *path) {
     (void)stage;
     (void)detail;
     logmsg(
-        "[ERROR]: chd(%s): rc=%d(0x%08X) stage=%d detail=%d(0x%08X) heap=%d/%u live=%u peak=%u path=%s\n",
+        "[ERROR]: chd(%s): rc=%d(0x%08X) stage=%d detail=%d(0x%08X) heap=%d/%u live=%u peak=%u "
+        "path=%s\n",
         tag ? tag : "chd", code, (unsigned int)code, stage, detail, (unsigned int)detail,
-        (int)g_chd_heap, (unsigned int)g_chd_heap_size,
-        (unsigned int)chd_port_live_bytes(), (unsigned int)chd_port_peak_bytes(),
-        path ? path : ""
+        (int)g_chd_heap, (unsigned int)g_chd_heap_size, (unsigned int)chd_port_live_bytes(),
+        (unsigned int)chd_port_peak_bytes(), path ? path : ""
     );
 }
 
@@ -161,8 +161,8 @@ int chd_data_is_path(const char *path) {
         return 0;
     }
     const char *s = path + n - 4;
-    return s[0] == '.' && (s[1] == 'c' || s[1] == 'C')
-           && (s[2] == 'h' || s[2] == 'H') && (s[3] == 'd' || s[3] == 'D');
+    return s[0] == '.' && (s[1] == 'c' || s[1] == 'C') && (s[2] == 'h' || s[2] == 'H')
+           && (s[3] == 'd' || s[3] == 'D');
 }
 
 int chd_data_open(chd_data **out, const char *path) {
@@ -258,23 +258,21 @@ int chd_data_read(chd_data *disc, uint64_t offset, void *dst, size_t bytes) {
 }
 
 int chd_data_read_sectors(chd_data *disc, uint64_t lba, void *dst, size_t count) {
-    if (!disc || count > (size_t)INT_MAX / IMAGE_SECTOR_BYTES
-        || (count && !dst) || lba > UINT64_MAX / IMAGE_SECTOR_BYTES) {
+    if (!disc || count > (size_t)INT_MAX / IMAGE_SECTOR_BYTES || (count && !dst)
+        || lba > UINT64_MAX / IMAGE_SECTOR_BYTES) {
         return -1;
     }
 #ifdef CHD_DATA_KERNEL
     chd_kernel_lock();
-    int bytes = image_read_some(
-        disc->reader, lba * IMAGE_SECTOR_BYTES, dst, count * IMAGE_SECTOR_BYTES
-    );
+    int bytes =
+        image_read_some(disc->reader, lba * IMAGE_SECTOR_BYTES, dst, count * IMAGE_SECTOR_BYTES);
     if (bytes < 0) {
         chd_log_err("rsec", bytes, NULL);
     }
     chd_kernel_unlock();
 #else
-    int bytes = image_read_some(
-        disc->reader, lba * IMAGE_SECTOR_BYTES, dst, count * IMAGE_SECTOR_BYTES
-    );
+    int bytes =
+        image_read_some(disc->reader, lba * IMAGE_SECTOR_BYTES, dst, count * IMAGE_SECTOR_BYTES);
 #endif
     return bytes < 0 ? bytes : bytes / (int)IMAGE_SECTOR_BYTES;
 }

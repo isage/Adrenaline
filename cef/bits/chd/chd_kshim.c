@@ -11,8 +11,7 @@ static void swap_bytes(unsigned char *a, unsigned char *b, size_t size) {
 }
 
 /* Iterative heapsort: O(n log n) worst-case, zero recursion, O(1) stack. */
-void qsort(void *base, size_t nmemb, size_t size,
-           int (*compar)(const void *, const void *)) {
+void qsort(void *base, size_t nmemb, size_t size, int (*compar)(const void *, const void *)) {
     unsigned char *arr = (unsigned char *)base;
     if (!arr || !compar || size == 0 || nmemb < 2) {
         return;
@@ -23,8 +22,7 @@ void qsort(void *base, size_t nmemb, size_t size,
         size_t root = start;
         while (root * 2 + 1 < nmemb) {
             size_t child = root * 2 + 1;
-            if (child + 1 < nmemb
-                && compar(arr + child * size, arr + (child + 1) * size) < 0) {
+            if (child + 1 < nmemb && compar(arr + child * size, arr + (child + 1) * size) < 0) {
                 child++;
             }
             if (compar(arr + root * size, arr + child * size) < 0) {
@@ -41,8 +39,7 @@ void qsort(void *base, size_t nmemb, size_t size,
         size_t root = 0;
         while (root * 2 + 1 < end) {
             size_t child = root * 2 + 1;
-            if (child + 1 < end
-                && compar(arr + child * size, arr + (child + 1) * size) < 0) {
+            if (child + 1 < end && compar(arr + child * size, arr + (child + 1) * size) < 0) {
                 child++;
             }
             if (compar(arr + root * size, arr + child * size) < 0) {

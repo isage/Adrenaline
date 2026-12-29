@@ -3,6 +3,8 @@
 
 #include <stddef.h>
 #include <stdint.h>
+
+
 #include "chd_image_reader.h"
 
 /* Read-only CHD image data adapter.

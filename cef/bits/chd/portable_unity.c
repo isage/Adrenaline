@@ -1,6 +1,6 @@
 /* Redirect libchdr dynamic allocations to the caller-configured kernel heap. */
-#include <stdlib.h>
 #include "chd_port.h"
+#include <stdlib.h>
 
 #define malloc(...) chd_port_malloc(__VA_ARGS__)
 #define calloc(...) chd_port_calloc(__VA_ARGS__)

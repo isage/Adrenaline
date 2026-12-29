@@ -1,9 +1,9 @@
 #ifndef CHD_IMAGE_READER_H
 #define CHD_IMAGE_READER_H
 
+#include <libchdr/chd.h>
 #include <stddef.h>
 #include <stdint.h>
-#include <libchdr/chd.h>
 
 #define IMAGE_SECTOR_BYTES 2048u
 
