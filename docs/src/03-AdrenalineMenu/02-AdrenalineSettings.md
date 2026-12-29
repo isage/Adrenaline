@@ -28,14 +28,16 @@ The available options are:
 
 Applies graphical filters in the Vita/PSTV screen while the Adrenaline App is open.
 
+PSP and PS1 have their own setting, and the menu shows the one of what is currently running. By default, `Integer Scaling` is used for PSP and `Original` for PS1.
+
 It offers these options:
 
 - **Original**: No filtering is applied; displays the original PSP graphics.
 - **Bilinear**: Smooths out pixel edges for a softer look.
-- **Sharp Bilinear**: Slightly sharper smoothing than bilinear and with scanline effect.
+- **Scanlines**: Slightly sharper smoothing than bilinear and with scanline effect.
 - **Advanced AA**: Advanced Anti-Aliasing. Reduces jagged edges, making graphics less blocky.
 - **LCD3x**: Simulates the look of an LCD screen, with subtle scanline effect.
-- **Sharp Bilinear without Scanlines**: Like Sharp Bilinear, but without the scanline effect.
+- **Integer Scaling**: Shows every pixel as a sharp block, without blur or scanlines.
 - **Scale2x**: Increases the size by 2x of small bitmaps by guessing the missing pixels without blurring the images, making graphics less blocky.
 - **Scale2x Plus**: Improvement of the `Scale2x`, by using pixel interpolation to decide the color of the pixels.
 - **Scale3x**: Same as `Scale2x`, but increases the size by 3x instead of 2x.
@@ -50,6 +52,8 @@ It offers these options:
 ## Smooth Graphics
 
 When enabled, apply a stronger smooth effect filter on top of the filter selected on [Graphical Filtering](#graphics-filtering) configuration.
+
+It is disabled by default, and has no effect on PSP games with `Integer Scaling` at the default screen scale.
 
 > [!TIP]
 > You can hide the Adrenaline Menu to better see the effects of this options by holding the **SQUARE** button.
@@ -72,12 +76,16 @@ The available options are:
 
 Allows to adjust the horizontal (X) and vertical (Y) scaling of the PSP screen within Adrenaline on XMB/VSH and PSP games/homebrew/applications. This allows you to change the size and aspect ratio of the application display to better fit your Vita/PSTV screen and/or the users' preferences.
 
+The menu shows this option when a PS1 game is not running.
+
 > [!TIP]
 > You can hide the Adrenaline Menu to better see the effects of this options by holding the **SQUARE** button.
 
 ## Screen Scale X/Y (PS1)
 
 Same as [Screen Scale X/Y (PSP)](#screen-scale-xy-psp), but exclusively on PS1 games/homebrew.
+
+The menu shows this option while a PS1 game is running.
 
 > [!TIP]
 > You can hide the Adrenaline Menu to better see the effects of this options by holding the **SQUARE** button.

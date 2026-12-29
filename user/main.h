@@ -36,7 +36,8 @@
 #define MAX_NAME_LENGTH 256
 
 #define ADRENALINE_CFG_MAGIC_1 0x31483943
-#define ADRENALINE_CFG_MAGIC_2 0x8451860B
+#define ADRENALINE_CFG_MAGIC_2 0x8451860C
+#define ADRENALINE810_CFG_MAGIC_2 0x8451860B
 #define ADRENALINE717_CFG_MAGIC_2 0x334F4E33
 
 #define FLASH0_ARK_PATH "/PSP/SAVEDATA/ARK_01234/FLASH0.ARK"
@@ -77,10 +78,10 @@ enum FluxMode {
 enum GraphicFilterMode {
     FILTER_ORIGINAL,
     FILTER_BILINEAR,
-    FILTER_SHARP_BILINEAR,
+    FILTER_SCANLINES,
     FILTER_ADVANCED_AA,
     FILTER_LCD3X,
-    FILTER_SHARP_BILINEAR2,
+    FILTER_INTEGER_SCALING,
     FILTER_SCALE2X,
 };
 
@@ -115,10 +116,13 @@ typedef struct {
     float ps1_screen_scale_y;
     uint8_t cfw_type;
     uint8_t ef_location;
+    uint8_t ps1_graphics_filtering;
 } AdrenalineConfig;
 
 extern AdrenalineConfig config;
 extern SceUID usbdevice_modid;
+
+void SetDefaultConfig(void);
 
 extern int (*ScePspemuDivide)(uint64_t x, uint64_t y);
 extern int (*ScePspemuErrorExit)(int error);

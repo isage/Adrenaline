@@ -88,8 +88,8 @@ static float flux_colors[] = {
 };
 
 static char *graphics_options[] = {"Original",       "Bilinear",
-                                   "Sharp bilinear", "Advanced AA",
-                                   "LCD3x",          "Sharp bilinear without scanlines",
+                                   "Scanlines", "Advanced AA",
+                                   "LCD3x",          "Integer Scaling",
                                    "Scale2x",        "Scale2x Plus",
                                    "Scale3x"};
 static char *flux_mode_options[] = {"None", "Yellow", "Blue", "Black"};
@@ -126,10 +126,6 @@ static MenuEntry settings_entries[] = {
      NULL,                                             0                                                                                                                                            },
     {     "Screen Scale Y (PSP)",    MENU_ENTRY_TYPE_SCALE,      0,                    NULL, (uint8_t *)&config.psp_screen_scale_y,
      NULL,                                             0                                                                                                                                            },
-    {     "Screen Scale X (PS1)",    MENU_ENTRY_TYPE_SCALE,      0,                    NULL, (uint8_t *)&config.ps1_screen_scale_x,
-     NULL,                                             0                                                                                                                                            },
-    {     "Screen Scale Y (PS1)",    MENU_ENTRY_TYPE_SCALE,      0,                    NULL, (uint8_t *)&config.ps1_screen_scale_y,
-     NULL,                                             0                                                                                                                                            },
     {                         "",     MENU_ENTRY_TYPE_TEXT,  WHITE,                    NULL,                                  NULL,              NULL,                                             0},
     {    "Memory Stick Location",   MENU_ENTRY_TYPE_OPTION,      0,                    NULL,                   &config.ms_location,
      ms_location_options, sizeof(ms_location_options) / sizeof(char **)                                                                                                                             },
@@ -142,6 +138,11 @@ static MenuEntry settings_entries[] = {
     {"Reset Adrenaline Settings", MENU_ENTRY_TYPE_CALLBACK, YELLOW, ResetAdrenalineSettings,                                  NULL,
      NULL,                                             0                                                                                                                                            },
 };
+
+// Positions in settings_entries
+#define GRAPHICS_FILTERING_ENTRY 2
+#define SCREEN_SCALE_X_ENTRY 5
+#define SCREEN_SCALE_Y_ENTRY 6
 
 static MenuEntry about_entries[] = {
 #if defined(NIGHTLY) && NIGHTLY == 1
@@ -270,6 +271,26 @@ static int EnterAdrenalineMenu() {
         settings_entries[0].n_options = sizeof(cfwtype_options) / sizeof(char *);
     }
 
+    // PSP and PS1 have their own filter and scale, show the ones of what is running
+    MenuEntry *filter = &settings_entries[GRAPHICS_FILTERING_ENTRY];
+    MenuEntry *scale_x = &settings_entries[SCREEN_SCALE_X_ENTRY];
+    MenuEntry *scale_y = &settings_entries[SCREEN_SCALE_Y_ENTRY];
+    if (adrenaline->pops_mode) {
+        filter->name = "Graphics Filtering (PS1)";
+        filter->value = &config.ps1_graphics_filtering;
+        scale_x->name = "Screen Scale X (PS1)";
+        scale_x->value = (uint8_t *)&config.ps1_screen_scale_x;
+        scale_y->name = "Screen Scale Y (PS1)";
+        scale_y->value = (uint8_t *)&config.ps1_screen_scale_y;
+    } else {
+        filter->name = "Graphics Filtering (PSP)";
+        filter->value = &config.graphics_filtering;
+        scale_x->name = "Screen Scale X (PSP)";
+        scale_x->value = (uint8_t *)&config.psp_screen_scale_x;
+        scale_y->name = "Screen Scale Y (PSP)";
+        scale_y->value = (uint8_t *)&config.psp_screen_scale_y;
+    }
+
     return 0;
 }
 
@@ -310,13 +331,7 @@ int ExitAdrenalineMenu(void) {
 }
 
 static int ResetAdrenalineSettings(void) {
-    memset(&config, 0, sizeof(AdrenalineConfig));
-    config.magic[0] = ADRENALINE_CFG_MAGIC_1;
-    config.magic[1] = ADRENALINE_CFG_MAGIC_2;
-    config.psp_screen_scale_x = 2.0f;
-    config.psp_screen_scale_y = 2.0f;
-    config.ps1_screen_scale_x = 1.0f;
-    config.ps1_screen_scale_y = 1.0f;
+    SetDefaultConfig();
     WriteFile("ux0:data/" ADRENALINE_TITLEID "/adrenaline.bin", &config, sizeof(AdrenalineConfig));
 
     SceIoStat stat;
@@ -453,7 +468,9 @@ static void drawMenu(void) {
             );
         }
         // Info about Original filter
-        if (tab_sel == 2 && menu_sel == 2 && config.graphics_filtering == 0) {
+        uint8_t filter = *settings_entries[GRAPHICS_FILTERING_ENTRY].value;
+        int filter_selected = tab_sel == 2 && menu_sel == GRAPHICS_FILTERING_ENTRY;
+        if (filter_selected && filter == FILTER_ORIGINAL) {
             char *title = "All graphics related options are not taking effect with the Original "
                           "rendering mode.";
             pgf_draw_text(
@@ -462,9 +479,9 @@ static void drawMenu(void) {
                 FONT_Y_LINE(17) + 10, ORANGE, FONT_SIZE, title
             );
         }
-        if (tab_sel == 2 && menu_sel == 2 && config.graphics_filtering == 5) {
-            char *title = (g_direct_sharp_scale_active) ? "Using IFTU Sharp Bilinear"
-                                                        : "Using vita2d Sharp Bilinear";
+        if (filter_selected && filter == FILTER_INTEGER_SCALING) {
+            char *title = (g_direct_sharp_scale_active) ? "Using IFTU Integer Scaling"
+                                                        : "Using vita2d Integer Scaling";
             pgf_draw_text(
                 WINDOW_X
                     + ALIGN_CENTER(WINDOW_WIDTH, vita2d_pgf_text_width(font, FONT_SIZE, title)),
@@ -514,11 +531,12 @@ static void ctrlMenu(void) {
         }
 
         // SQUARE on Settings tab when on graphical options (filter, screen scale).
-        if (pressed_pad[PAD_SQUARE] && tab_sel == 2 && menu_sel >= 1 && menu_sel <= 7) {
+        int graphical_option =
+            tab_sel == 2 && menu_sel >= GRAPHICS_FILTERING_ENTRY && menu_sel <= SCREEN_SCALE_Y_ENTRY;
+        if (pressed_pad[PAD_SQUARE] && graphical_option) {
             g_hide_menu = 1;
         }
-        if (released_pad[PAD_SQUARE] || tab_sel != 2
-            || (tab_sel == 2 && (menu_sel < 1 || menu_sel > 7))) {
+        if (released_pad[PAD_SQUARE] || !graphical_option) {
             g_hide_menu = 0;
         }
     }
@@ -730,9 +748,13 @@ int AdrenalineDraw(SceSize args, void *argp) {
         int draw_native = *(uint32_t *)CONVERT_ADDRESS(DRAW_NATIVE);
         SceAdrenaline *adrenaline = (SceAdrenaline *)CONVERT_ADDRESS(ADRENALINE_ADDRESS);
 
+        int graphics_filtering = adrenaline->pops_mode ? config.ps1_graphics_filtering
+                                                       : config.graphics_filtering;
+
         int request_direct_sharp_scale =
-            !is_vita_tv && !adrenaline->pops_mode && !draw_native && config.graphics_filtering == 5
-            && config.no_smooth_graphics != 0 && config.flux_mode == FLUX_MODE_OFF
+            !is_vita_tv && !adrenaline->pops_mode && !draw_native
+            && graphics_filtering == FILTER_INTEGER_SCALING
+            && config.flux_mode == FLUX_MODE_OFF
             && config.psp_screen_scale_x == 2.0f && config.psp_screen_scale_y == 2.0f;
 
         if (request_direct_sharp_scale != direct_sharp_scale_requested) {
@@ -821,7 +843,7 @@ int AdrenalineDraw(SceSize args, void *argp) {
 
         // Do not draw if dialog is running
         if (sceCommonDialogIsRunning()
-            || ((config.graphics_filtering == FILTER_ORIGINAL || g_direct_sharp_scale_active)
+            || ((graphics_filtering == FILTER_ORIGINAL || g_direct_sharp_scale_active)
                 && menu_open == 0 && draw_native == 0)) {
             sceDisplayWaitVblankStart();
 
@@ -837,25 +859,25 @@ int AdrenalineDraw(SceSize args, void *argp) {
         vita2d_clear_screen();
 
         // Select shader
-        if (config.graphics_filtering == 1) {
+        if (graphics_filtering == 1) {
             shader = opaque_shader;
-        } else if (config.graphics_filtering == 2) {
+        } else if (graphics_filtering == FILTER_SCANLINES) {
             shader = sharp_shader;
-        } else if (config.graphics_filtering == 3) {
+        } else if (graphics_filtering == 3) {
             shader = advanced_aa_shader;
-        } else if (config.graphics_filtering == 4) {
+        } else if (graphics_filtering == 4) {
             shader = lcd3x_shader;
-        } else if (config.graphics_filtering == 5) {
+        } else if (graphics_filtering == FILTER_INTEGER_SCALING) {
             if (g_direct_sharp_scale_active) {
                 shader = opaque_shader;
             } else {
                 shader = sharp_simple_shader;
             }
-        } else if (config.graphics_filtering == 6) {
+        } else if (graphics_filtering == 6) {
             shader = scale2x_shader;
-        } else if (config.graphics_filtering == 7) {
+        } else if (graphics_filtering == 7) {
             shader = scale2x_plus_shader;
-        } else if (config.graphics_filtering == 8) {
+        } else if (graphics_filtering == 8) {
             shader = scale3x_shader;
         } else {
             shader = opaque_shader;
@@ -866,15 +888,15 @@ int AdrenalineDraw(SceSize args, void *argp) {
         vita2d_texture_set_vertexInput(&shader->vertexInput);
         vita2d_texture_set_fragmentInput(&shader->fragmentInput);
 
-        // Smooth
-        if (config.no_smooth_graphics == 0) {
+        // Smooth, except when the menu is drawn over a screen that IFTU scales without it
+        if (config.no_smooth_graphics == 0 && !g_direct_sharp_scale_active) {
             vita2d_texture_set_filters(
                 psp_tex, SCE_GXM_TEXTURE_FILTER_LINEAR, SCE_GXM_TEXTURE_FILTER_LINEAR
             );
             vita2d_texture_set_filters(
                 pops_tex, SCE_GXM_TEXTURE_FILTER_LINEAR, SCE_GXM_TEXTURE_FILTER_LINEAR
             );
-        } else if (config.no_smooth_graphics != 0 && config.graphics_filtering == 1) {
+        } else if (graphics_filtering == FILTER_BILINEAR) {
             vita2d_texture_set_filters(
                 psp_tex, SCE_GXM_TEXTURE_FILTER_LINEAR, SCE_GXM_TEXTURE_FILTER_LINEAR
             );

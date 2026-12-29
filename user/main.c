@@ -693,6 +693,7 @@ static int ScePspemuGetStartupPngPatched(int num, void *png_buf, int *png_size, 
 
 static void migrate_config_717(AdrenalineConfig717 *old, AdrenalineConfig *new) {
     new->graphics_filtering = old->graphics_filtering;
+    new->ps1_graphics_filtering = old->graphics_filtering;
     new->no_smooth_graphics = old->no_smooth_graphics;
     new->flux_mode = old->flux_mode;
     new->ms_location = old->ms_location;
@@ -703,6 +704,20 @@ static void migrate_config_717(AdrenalineConfig717 *old, AdrenalineConfig *new) 
     new->ps1_screen_scale_x = old->ps1_screen_scale_x;
     new->ps1_screen_scale_y = old->ps1_screen_scale_y;
     new->magic[1] = ADRENALINE_CFG_MAGIC_2;
+}
+
+/** Settings of a new setup, and after a reset */
+void SetDefaultConfig(void) {
+    memset(&config, 0, sizeof(AdrenalineConfig));
+    config.magic[0] = ADRENALINE_CFG_MAGIC_1;
+    config.magic[1] = ADRENALINE_CFG_MAGIC_2;
+    config.graphics_filtering = FILTER_INTEGER_SCALING;
+    config.ps1_graphics_filtering = FILTER_ORIGINAL;
+    config.no_smooth_graphics = 1;
+    config.psp_screen_scale_x = 2.0f;
+    config.psp_screen_scale_y = 2.0f;
+    config.ps1_screen_scale_x = 1.0f;
+    config.ps1_screen_scale_y = 1.0f;
 }
 
 /** Migrate the configuration if necessary */
@@ -729,6 +744,11 @@ static void migrate_config() {
                 "ux0:app/" ADRENALINE_TITLEID "/adrenaline.bin", &config, sizeof(AdrenalineConfig)
             );
             sceClibPrintf("Adrenaline: [INFO]: Migrated 7.1.7 configuration\n");
+            break;
+        case ADRENALINE810_CFG_MAGIC_2:
+            // PSP and PS1 used to share one filter
+            config.ps1_graphics_filtering = config.graphics_filtering;
+            config.magic[1] = ADRENALINE_CFG_MAGIC_2;
             break;
         default:
             break;
@@ -789,9 +809,12 @@ int module_start(SceSize args, void *argp) {
         "ux0:data/" ADRENALINE_TITLEID "/adrenaline.bin", &config, sizeof(AdrenalineConfig)
     );
     if (res < 0) {
-        ReadFile(
+        res = ReadFile(
             "ux0:app/" ADRENALINE_TITLEID "/adrenaline.bin", &config, sizeof(AdrenalineConfig)
         );
+    }
+    if (res <= 0) {
+        SetDefaultConfig();
     }
 
     migrate_config();

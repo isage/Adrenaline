@@ -189,7 +189,7 @@ int sceIoGetstatPatched(const char *file, SceIoStat *stat) {
 int sceDisplaySetFrameBufForCompatPatched(
     int a1, int a2, int a3, int a4, int a5, SceDisplayFrameBuf *pParam
 ) {
-    if (config.graphics_filtering != 0) {
+    if (config.ps1_graphics_filtering != FILTER_ORIGINAL) {
         if (pParam == NULL) {
             static SceDisplayFrameBuf param;
             param.size = sizeof(SceDisplayFrameBuf);
