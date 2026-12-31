@@ -48,6 +48,8 @@ uniform float4 uColorStep;
 uniform float4 uColorTop;
 uniform half4  uFogColor;
 
+/* .xy = largest projective UV: the texture edge inside a bigger render target */
+uniform float4 uUvMax;
 uniform float4 uBlendMode;  /* .x = abe, .y = eq(0..5), .z = srcF(0..10), .w = dstF(0..10) */
 uniform half4  uFixA;       /* .rgb = SFIX */
 uniform half4  uFixB;       /* .rgb = DFIX */
@@ -91,7 +93,7 @@ __nativecolor __regformat unsigned char4 main(
 {
     /* Hoisted tex2D (CPU sets dummy white + tf=0, tcc=1 when TME=0) */
     float2 uv  = (uModes.z > 0.5f)
-               ? (input.texProj.xy / max(input.texProj.z, 1e-5f))
+               ? min(input.texProj.xy / max(input.texProj.z, 1e-5f), uUvMax.xy)
                : input.texProj.xy;
     half4  t   = (half4)tex2D(uTex, uv);
     half4  c   = (half4)input.col;

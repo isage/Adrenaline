@@ -1604,6 +1604,5 @@ int module_stop(SceSize args, void *argp) {
     taiHookRelease(hooks[--n_hooks], sceCompatWriteSharedCtrlRef);
     taiHookRelease(hooks[--n_hooks], sceCompatSuspendResumeRef);
 
-    kuSetVeneziaClockFrequency(166);
     return SCE_KERNEL_STOP_SUCCESS;
 }

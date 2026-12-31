@@ -214,6 +214,7 @@ static void cache_frag_uniforms(const SceGxmProgram *p, GeFragUniforms *u)
     u->color_step  = init_uni_slot(p, "uColorStep");
     u->color_top   = init_uni_slot(p, "uColorTop");
     u->fog_color   = init_uni_slot(p, "uFogColor");
+    u->uv_max      = init_uni_slot(p, "uUvMax");
     u->alpha_scale = init_uni_slot(p, "uAlphaScale");
     u->blend_mode  = init_uni_slot(p, "uBlendMode");
     u->fix_a       = init_uni_slot(p, "uFixA");

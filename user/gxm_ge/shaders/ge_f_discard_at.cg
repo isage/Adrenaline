@@ -43,12 +43,14 @@ uniform float4 uColorRef;   /* .rgb = CREF & CMSK, .w = alphaScale (1.0 or 2.0) 
 uniform float4 uColorStep;
 uniform float4 uColorTop;
 uniform float4 uFogColor;
+/* .xy = largest projective UV: the texture edge inside a bigger render target */
+uniform float4 uUvMax;
 
 float4 main(GeFragIn input) : COLOR
 {
     float4 c  = input.col;
     float2 uv = (uModes.w > 0.5f)
-              ? (input.texProj.xy / max(input.texProj.z, 1e-5f))
+              ? min(input.texProj.xy / max(input.texProj.z, 1e-5f), uUvMax.xy)
               : input.texProj.xy;
     float4 t  = tex2D(uTex, uv);
 

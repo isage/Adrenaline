@@ -41,10 +41,12 @@ uniform float4 uTexEnv;
 uniform float4 uModes;
 /* uFogColor: (.rgb = fogColor, .w = alphaScale 1.0 or 2.0) */
 uniform float4 uFogColor;
+/* .xy = largest projective UV: the texture edge inside a bigger render target */
+uniform float4 uUvMax;
 
 float4 main(GeFragIn input) : COLOR
 {
-    float2 uv = input.texProj.xy / max(input.texProj.z, 1e-5f);
+    float2 uv = min(input.texProj.xy / max(input.texProj.z, 1e-5f), uUvMax.xy);
     float4 t  = tex2D(uTex, uv);
     float4 c  = input.col;
 

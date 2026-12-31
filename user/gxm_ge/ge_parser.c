@@ -2531,6 +2531,7 @@ static void upload_frag_uniforms(GxmGeCtx *c, const GeState *ge, enum GeFragProg
                          : 0U;
         fkey.ct_func     = (fp_kind >= GE_FP_BLEND_AT) ? (ct_func & 3U) : 0U;
         fkey.alpha_scale = asc_bits;
+        __builtin_memcpy(fkey.uv_max, c->uv_max, sizeof(fkey.uv_max));
         fkey.fc_reg      = (fge || fp_kind == GE_FP_TEX_FAST || fp_kind == GE_FP_TEX_GEN ||
                             fp_kind == GE_FP_DISCARD_FAST || fp_kind == GE_FP_DISCARD)
                          ? ge->regs[GE_CMD_FC] : 0U;
@@ -2565,6 +2566,8 @@ static void upload_frag_uniforms(GxmGeCtx *c, const GeState *ge, enum GeFragProg
     } else {
         c->st_funi_valid = 0;
     }
+
+    ge_uni_f4(fbuf, &fu->uv_max, c->uv_max); /* a no-op for programs without it */
 
     float cd_scale = (tex_en && ((tfunc >> 16) & 1U)) ? 2.0f : 1.0f;
     float tcc_f    = (float)((tfunc >> 8) & 1U);
@@ -3520,6 +3523,49 @@ static void submit_gpu_draw(GxmGeCtx *c, GeState *ge, SceGxmPrimitiveType gxm_pr
     }
 
     /*
+     * The texture can be smaller than the render target it lives in, and the sampler only
+     * clamps at the edge of the target. Projective UVs run far outside the texture (shadows),
+     * so clamp those in the shader, half a texel inside the edge.
+     */
+    int clamp_u = tex_en && tmap == 1U && rtt_uv_scale[0] < 1.0f && (ge->regs[GE_CMD_TWRAP] & 1U) != 0U;
+    int clamp_v = tex_en && tmap == 1U && rtt_uv_scale[1] < 1.0f && (ge->regs[GE_CMD_TWRAP] & 0x100U) != 0U;
+    c->uv_max[0] = clamp_u ? rtt_uv_scale[0] * (1.0f - 0.5f / (float)(tex_w * GE_SCALE_FACTOR)) : 1.0e6f;
+    c->uv_max[1] = clamp_v ? rtt_uv_scale[1] * (1.0f - 0.5f / (float)(tex_h * GE_SCALE_FACTOR)) : 1.0e6f;
+
+    /*
+     * On the PSP the stencil buffer is the colour alpha. Where an untextured draw off screen
+     * replaces the stencil, write that value to the GXM colour alpha too: games then use it
+     * as the coverage of the picture (e.g. shadow silhouettes).
+     */
+    uint32_t fpf       = ge->regs[GE_CMD_FPF] & 3U;
+    uint32_t a_bits    = (fpf == GE_PSM_5551) ? 0x80U : (fpf == GE_PSM_4444) ? 0xF0U : 0xFFU;
+    int      uses_srca = has_blend && bi.colorFunc != SCE_GXM_BLEND_FUNC_NONE &&
+                         bi.colorFunc != SCE_GXM_BLEND_FUNC_MIN && bi.colorFunc != SCE_GXM_BLEND_FUNC_MAX &&
+                         (bi.colorSrc == SCE_GXM_BLEND_FACTOR_SRC_ALPHA ||
+                          bi.colorSrc == SCE_GXM_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA ||
+                          bi.colorDst == SCE_GXM_BLEND_FACTOR_SRC_ALPHA ||
+                          bi.colorDst == SCE_GXM_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA);
+    if (ste && !tex_en && !is_main_fb && use_hw && !test_active && !split_2pass && !uses_srca &&
+        fix_var == GE_FVAR_NONE && fpf != GE_PSM_5650 &&
+        ((ge->regs[GE_CMD_SOP] >> 16) & 7U) == 2U &&               /* REPLACE on pass */
+        (ge->regs[GE_CMD_PMSK2] & a_bits) == 0U) {
+        uint32_t ref = (ge->regs[GE_CMD_STEST] >> 8) & a_bits;
+        if (fpf == GE_PSM_5551)
+            ref = ref ? 255U : 0U;
+        else if (fpf == GE_PSM_4444)
+            ref |= ref >> 4;
+        alpha_scale = -(float)ref * (1.0f / 255.0f);               /* negative: constant alpha */
+        if (has_blend) {
+            bi.colorMask |= SCE_GXM_COLOR_MASK_A;
+            if (bi.colorFunc != SCE_GXM_BLEND_FUNC_NONE) {
+                bi.alphaFunc = SCE_GXM_BLEND_FUNC_ADD;
+                bi.alphaSrc  = SCE_GXM_BLEND_FACTOR_ONE;
+                bi.alphaDst  = SCE_GXM_BLEND_FACTOR_ZERO;
+            }
+        }
+    }
+
+    /*
      * For standard SRC_ALPHA / 1-SRC_ALPHA blended cutouts with low ATEST thresholds
      * (e.g. Disgaea alpha>1, LBP alpha>0), pass 1 writes Z/stencil ONLY for the opaque
      * core (solid_alpha) so semi-transparent sprite edges and vertex-alpha overlays
@@ -3543,7 +3589,7 @@ static void submit_gpu_draw(GxmGeCtx *c, GeState *ge, SceGxmPrimitiveType gxm_pr
         bi_zonly.colorFunc = SCE_GXM_BLEND_FUNC_NONE;
         bi_zonly.alphaFunc = SCE_GXM_BLEND_FUNC_NONE;
         /* Colour is masked out: only the texture alpha path matters for the cutout */
-        p1_var = select_frag_variant(fp1_kind, tex_en, tfunc & ~0x10000U, 0, 0, cte_active,
+        p1_var = (clamp_u || clamp_v) ? GE_FVAR_NONE : select_frag_variant(fp1_kind, tex_en, tfunc & ~0x10000U, 0, 0, cte_active,
                                      p1_at_func, at_msk, 1.0f);
         if (p1_var != GE_FVAR_NONE)
             fp1 = geShaderMgrGetFragVariant(c, p1_var, &bi_zonly);
@@ -3559,6 +3605,8 @@ static void submit_gpu_draw(GxmGeCtx *c, GeState *ge, SceGxmPrimitiveType gxm_pr
                   ? fix_var
                   : select_frag_variant(fp_kind, tex_en, tfunc, fge, sep_spec, cte_active,
                                         at_func, at_msk, alpha_scale);
+    if (clamp_u || clamp_v)
+        fvar = GE_FVAR_NONE;
     if (fvar == GE_FVAR_NONE && !split_2pass)
         fvar = select_outline_variant(ge, fp_kind, tex_en, ate_active, cte_active,
                                       !fge && !sep_spec && tmap != 1U);

@@ -431,6 +431,7 @@ typedef struct {
     GeUniSlot logic_op;
     GeUniSlot logic_mask;
     GeUniSlot pixel_mask;
+    GeUniSlot uv_max;
 } GeFragUniforms;
 
 /* One lazily registered fragment variant */
@@ -1008,6 +1009,7 @@ typedef struct {
     uint32_t tec_reg;
     uint32_t cref_reg;
     uint32_t cmsk_reg;
+    uint32_t uv_max[2];
 } GeFragUniKey;
 
 /* Master GXM GE renderer context (hot DL/PRIM fields packed at offset 0..2048 for 1-base-reg ARM!) */
@@ -1177,6 +1179,7 @@ typedef struct {
     int                    last_tex_valid;
     GeTexEntry            *last_tex_entry;
     uint32_t               bound_tex_min_alpha; /* of the texture geTexCacheResolve() found, 0 = not known */
+    float                  uv_max[4];   /* projective UVs stop here (edge of a render-to-texture) */
     uint32_t               bound_tex_lookup;    /* ... or a target to be read through bound_palette: */
                                         /* GE_FVK_DEPTH, GE_FVK_INDEX, GE_FVK_INDEX16 or 0 */
     int                    bound_tex_is_4444;   /* format behind GE_FVK_INDEX16: 4444, else 5650 */
