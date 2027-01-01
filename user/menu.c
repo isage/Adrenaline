@@ -219,16 +219,9 @@ static void SaveAdrSetting() {
     }
 }
 
-/**
- * Quits to the LiveArea, and lets SceCompat stop the PSP on the way.
- *
- * `ScePspemuErrorExit` turns the PSP off while it still runs. SceCompat then skips its own clean
- * stop, and the next launch of PspEmu may hang.
- */
 static void QuitPspEmu(void) {
-    if (sceAppMgrExitToLiveboardForGameApp() < 0) {
-        ScePspemuErrorExit(0);
-    }
+    kuSetVeneziaClockFrequency(166);
+    ScePspemuErrorExit(0);
 }
 
 static int OpenOfficialSettings() {
