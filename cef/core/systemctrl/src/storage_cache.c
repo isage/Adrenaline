@@ -24,6 +24,7 @@
 #include <psperror.h>
 #include <pspinit.h>
 #include <pspiofilemgr_kernel.h>
+#include <pspsdk.h>
 #include <pspsysmem.h>
 
 #include <cfwmacros.h>
@@ -40,6 +41,10 @@ typedef struct MsCache {
     // Invalid = -1
     SceOff pos;
     int age;
+    // The open file the data belongs to
+    PspIoDrvFileArg *arg;
+    // A thread is filling the buffer
+    int busy;
 } MsCache;
 
 static PspIoDrv *g_hooked_drv = NULL;
@@ -72,8 +77,8 @@ static inline int isCacheWithinRange(SceOff pos, SceOff start, int len) {
     return 0;
 }
 
-static struct MsCache *getHitCache(SceOff pos, int len) {
-    if (g_cache.pos != INVALID_POS) {
+static struct MsCache *getHitCache(PspIoDrvFileArg *arg, SceOff pos, int len) {
+    if (g_cache.pos != INVALID_POS && g_cache.arg == arg && !g_cache.busy) {
         if (isCacheWithinRange(pos, g_cache.pos, g_cache.bufSize)
             && isCacheWithinRange(pos + len - 1, g_cache.pos, g_cache.bufSize)) {
             return &g_cache;
@@ -105,7 +110,8 @@ static int storageReadCache(PspIoDrvFileArg *arg, char *data, int len) {
     // Get position in the file
     SceOff pos = storageLseek(arg, 0, PSP_SEEK_CUR);
 
-    MsCache *cache = getHitCache(pos, len);
+    int intc = pspSdkDisableInterrupts();
+    MsCache *cache = getHitCache(arg, pos, len);
 
     // Found cached portion of the file
     if (cache != NULL) {
@@ -114,6 +120,7 @@ static int storageReadCache(PspIoDrvFileArg *arg, char *data, int len) {
 
         // Copy Buffered Data
         memcpy(data, cache->buf + pos - cache->pos, read_len);
+        pspSdkEnableInterrupts(intc);
         result = read_len;
 
         // Move position in the file
@@ -127,9 +134,13 @@ static int storageReadCache(PspIoDrvFileArg *arg, char *data, int len) {
     } else {
         cache = &g_cache;
 
-        // Requested Length fits into Cache
-        if (len <= g_cacheSize) {
-            disableCache(cache);
+        // Requested Length fits into Cache, and no other thread is filling it
+        if (len <= g_cacheSize && !cache->busy) {
+            cache->busy = 1;
+            cache->arg = arg;
+            cache->pos = pos;
+            cache->bufSize = g_cacheSize;
+            pspSdkEnableInterrupts(intc);
 
             result = storageRead(arg, cache->buf, g_cacheSize);
 
@@ -142,18 +153,20 @@ static int storageReadCache(PspIoDrvFileArg *arg, char *data, int len) {
                 // Copy data into cache
                 memcpy(data, cache->buf, result);
 
-                cache->pos = pos;
-                cache->bufSize = read_len;
-
                 storageLseek(arg, pos + result, PSP_SEEK_SET);
             }
+
+            // If it was disabled during the read, pos is invalid and stays so
+            cache->bufSize = read_len;
+            cache->busy = 0;
 
 #ifdef DEBUG
             g_cache_missed += len;
 #endif
 
-            // Too big to cache...
+            // Too big to cache, or in use...
         } else {
+            pspSdkEnableInterrupts(intc);
             result = storageRead(arg, data, len);
 
 #ifdef DEBUG
@@ -175,7 +188,12 @@ static int storageWriteCache(PspIoDrvFileArg *arg, const char *data, int len) {
 
     disableCacheWithinRange(pos, len);
 
-    return storageWrite(arg, data, len);
+    int result = storageWrite(arg, data, len);
+
+    // Another thread may have cached the old data during the write
+    disableCacheWithinRange(pos, len);
+
+    return result;
 }
 
 // sceIoOpen Hook
