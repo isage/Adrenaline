@@ -125,6 +125,7 @@ jobs:
       - name: Build VPK
         run: |
           cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DNIGHTLY=1 \
+            -DGE_COMPILE_SHADERS=ON \
             -DGE_SHADER_COMPILER="$RUNNER_TEMP/Vita3K-Shacc-linux-x86_64/vita3k-shacc" \
             -DGE_SHACC_CONFIG="$GE_SHACC_CONFIG"
           cmake --build build
@@ -195,6 +196,7 @@ jobs:
       - name: Build VPK
         run: |
           cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DNIGHTLY=1 \
+            -DGE_COMPILE_SHADERS=ON \
             -DGE_SHADER_COMPILER="$RUNNER_TEMP/Vita3K-Shacc-linux-x86_64/vita3k-shacc" \
             -DGE_SHACC_CONFIG="$GE_SHACC_CONFIG"
           cmake --build build -j

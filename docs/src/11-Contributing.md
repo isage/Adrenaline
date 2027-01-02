@@ -61,7 +61,7 @@ For the [PSP CFW SDK](https://github.com/pspdev/psp-cfw-sdk), prefer to install 
 
 For [psp-packer](https://github.com/VitaArchive/psp-packer), either install via `cargo` or install from source.
 
-The renderer for `960x544` comes with shaders in Cg, which are compiled during the build. That takes either [Vita3K-Shacc](https://github.com/shoui520/Vita3K-Shacc) (`-DGE_SHADER_COMPILER=/path/to/vita3k-shacc -DGE_SHACC_CONFIG=/path/to/shacc.conf`) or `psp2cgc` in your `$PATH`. To build without any of them, pass a `ge_shaders_gxp.h` that was compiled before with `-DGE_SHADERS_HEADER=/path/to/ge_shaders_gxp.h`.
+The renderer for `960x544` comes with shaders in Cg. The build uses the compiled ones kept in `user/gxm_ge/shaders/precompiled/ge_shaders_gxp.h`. After changing a shader, configure with `-DGE_COMPILE_SHADERS=ON`, build, and commit the updated header together with the change. If the header does not match the shader sources, CMake stops with an error; `-DGE_STALE_SHADERS_ERROR=OFF` turns that into a warning. That takes either [Vita3K-Shacc](https://github.com/shoui520/Vita3K-Shacc) (`-DGE_SHADER_COMPILER=/path/to/vita3k-shacc -DGE_SHACC_CONFIG=/path/to/shacc.conf`) or `psp2cgc` in your `$PATH`.
 
 Once everything is installed, you can build the project.
 

@@ -86,14 +86,16 @@ Full changelog at the [documentation changelog page](https://adrenaline.sarcasti
 - [pspsdk](https://pspdev.github.io/) + psp-packer binary in your $PATH
 - [vitasdk](https://vitasdk.org/)
 - [python3](https://www.python.org/downloads/)
-- a shader compiler for the 960x544 renderer: [Vita3K-Shacc](https://github.com/shoui520/Vita3K-Shacc) or `psp2cgc`
+- only to change the shaders of the 960x544 renderer: [Vita3K-Shacc](https://github.com/shoui520/Vita3K-Shacc) or `psp2cgc`
 
 ## Building
 - `cmake -S cef -B cef/build -DCMAKE_BUILD_TYPE=Release`
 - `cmake --build cef/build`
 - `cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DCEF_CMAKE=1`
-  - with Vita3K-Shacc, add `-DGE_SHADER_COMPILER=/path/to/vita3k-shacc -DGE_SHACC_CONFIG=/path/to/shacc.conf`
-  - with shaders compiled before, add `-DGE_SHADERS_HEADER=/path/to/ge_shaders_gxp.h`
+  - the precompiled shaders in git are used by default
+  - to compile them and update the file in git, add `-DGE_COMPILE_SHADERS=ON`
+  - out of date precompiled shaders are an error, add `-DGE_STALE_SHADERS_ERROR=OFF` to only warn
+  - with Vita3K-Shacc, also add `-DGE_SHADER_COMPILER=/path/to/vita3k-shacc -DGE_SHACC_CONFIG=/path/to/shacc.conf`
 - `cmake --build build`
 - grab VKP from `build/bubble/`
 

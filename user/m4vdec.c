@@ -1137,16 +1137,16 @@ typedef void (*RowConverter)(
 static RowConverter SelectConverter(uint32_t format) {
     switch (format) {
         case MPEG4_PIXEL_565:
-            return ConvertRow565;
+            return (void *)ConvertRow565;
 
         case MPEG4_PIXEL_5551:
-            return ConvertRow5551;
+            return (void *)ConvertRow5551;
 
         case MPEG4_PIXEL_4444:
-            return ConvertRow4444;
+            return (void *)ConvertRow4444;
 
         default:
-            return ConvertRow8888;
+            return (void *)ConvertRow8888;
     }
 }
 

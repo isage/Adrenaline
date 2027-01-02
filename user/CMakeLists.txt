@@ -119,36 +119,96 @@ add_executable(adrenaline_user
   lodepng/lodepng.c
 )
 
-# Shaders of the GE renderer. There are no compiled ones in the source tree: they are built from Cg
-# with psp2cgc or vita3k-shacc, or come from a header that was built before.
-set(GE_SHADERS_HEADER "" CACHE FILEPATH "Compiled ge_shaders_gxp.h to use instead of a shader compiler")
-find_program(GE_SHADER_COMPILER NAMES psp2cgc psp2cgc.exe vita3k-shacc
-  DOC "psp2cgc or vita3k-shacc (https://github.com/shoui520/Vita3K-Shacc)")
-set(GE_SHACC_CONFIG "" CACHE STRING "Configs of vita3k-shacc, one for every job that may run at a time")
+# Shaders of the GE renderer. By default the build uses the compiled header that is kept in git.
+# With GE_COMPILE_SHADERS=ON they are built from Cg with psp2cgc or vita3k-shacc, and that header
+# is updated.
+option(GE_COMPILE_SHADERS "Compile the GE shaders and update the precompiled header in the source tree" OFF)
+set(GE_SHADERS_HEADER "" CACHE FILEPATH "Compiled ge_shaders_gxp.h to use instead of the one in git")
+set(GE_SHADERS_PRECOMPILED ${CMAKE_CURRENT_SOURCE_DIR}/gxm_ge/shaders/precompiled/ge_shaders_gxp.h)
+
+option(GE_STALE_SHADERS_ERROR "Fail, instead of only warning, if the precompiled shaders are out of date" ON)
 
 set(GE_SHADERS_DIR ${CMAKE_CURRENT_BINARY_DIR}/gxm_ge)
-if(GE_SHADERS_HEADER)
-  configure_file(${GE_SHADERS_HEADER} ${GE_SHADERS_DIR}/ge_shaders_gxp.h COPYONLY)
-elseif(GE_SHADER_COMPILER)
+if(GE_COMPILE_SHADERS)
+  find_program(GE_SHADER_COMPILER NAMES psp2cgc psp2cgc.exe vita3k-shacc
+    DOC "psp2cgc or vita3k-shacc (https://github.com/shoui520/Vita3K-Shacc)")
+  set(GE_SHACC_CONFIG "" CACHE STRING "Configs of vita3k-shacc, one for every job that may run at a time")
+  if(NOT GE_SHADER_COMPILER)
+    message(FATAL_ERROR "GE_COMPILE_SHADERS needs a shader compiler: set GE_SHADER_COMPILER to psp2cgc "
+      "or vita3k-shacc")
+  endif()
   find_package(Python3 REQUIRED COMPONENTS Interpreter)
   set(GE_SHACC_ARGS "")
   foreach(config ${GE_SHACC_CONFIG})
     list(APPEND GE_SHACC_ARGS --shacc-config ${config})
   endforeach()
   file(GLOB GE_SHADER_SOURCES CONFIGURE_DEPENDS gxm_ge/shaders/*.cg gxm_ge/shaders/*.cgh)
+  set(GE_SHADER_COMMAND Python3::Interpreter ${CMAKE_CURRENT_SOURCE_DIR}/gxm_ge/shaders/compile_shaders.py
+    --compiler ${GE_SHADER_COMPILER} ${GE_SHACC_ARGS} --cpp ${CMAKE_C_COMPILER}
+    --cache ${GE_SHADERS_DIR}/cache)
+  set(GE_SHADER_INCLUDES ${GE_SHADER_SOURCES})
+  list(FILTER GE_SHADER_INCLUDES INCLUDE REGEX "\\.cgh$")
+  # One command for each shader. They run one after the other, as vita3k-shacc locks its configs
+  set(GE_SHADER_STAMPS "")
+  set(previous "")
+  foreach(shader ${GE_SHADER_SOURCES})
+    if(NOT shader MATCHES "\\.cg$")
+      continue()
+    endif()
+    get_filename_component(name ${shader} NAME)
+    set(stamp ${GE_SHADERS_DIR}/stamps/${name}.stamp)
+    add_custom_command(OUTPUT ${stamp}
+      COMMAND ${CMAKE_COMMAND} -E make_directory ${GE_SHADERS_DIR}/stamps
+      COMMAND ${GE_SHADER_COMMAND} --only ${shader}
+      COMMAND ${CMAKE_COMMAND} -E touch ${stamp}
+      DEPENDS ${shader} ${GE_SHADER_INCLUDES} gxm_ge/shaders/compile_shaders.py ${previous}
+      COMMENT "Building shader ${shader}"
+      VERBATIM
+    )
+    list(APPEND GE_SHADER_STAMPS ${stamp})
+    set(previous ${stamp})
+  endforeach()
+  # OUTPUT stays in the build directory: "clean" deletes outputs, and must not delete the file in git
   add_custom_command(OUTPUT ${GE_SHADERS_DIR}/ge_shaders_gxp.h
     COMMAND ${CMAKE_COMMAND} -E make_directory ${GE_SHADERS_DIR}
-    COMMAND Python3::Interpreter ${CMAKE_CURRENT_SOURCE_DIR}/gxm_ge/shaders/compile_shaders.py
-      --compiler ${GE_SHADER_COMPILER} ${GE_SHACC_ARGS} --cpp ${CMAKE_C_COMPILER}
-      --cache ${GE_SHADERS_DIR}/cache -o ${GE_SHADERS_DIR}/ge_shaders_gxp.h
-    DEPENDS gxm_ge/shaders/compile_shaders.py ${GE_SHADER_SOURCES}
+    COMMAND ${GE_SHADER_COMMAND} -o ${GE_SHADERS_DIR}/ge_shaders_gxp.h
+    COMMAND ${CMAKE_COMMAND} -E make_directory ${CMAKE_CURRENT_SOURCE_DIR}/gxm_ge/shaders/precompiled
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different
+      ${GE_SHADERS_DIR}/ge_shaders_gxp.h ${GE_SHADERS_PRECOMPILED}
+    DEPENDS gxm_ge/shaders/compile_shaders.py ${GE_SHADER_SOURCES} ${GE_SHADER_STAMPS}
     WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
-    COMMENT "Compiling the shaders of the GE renderer"
+    COMMENT "Writing the header of the GE shaders"
     VERBATIM
   )
 else()
-  message(FATAL_ERROR "The GE renderer needs a shader compiler: set GE_SHADER_COMPILER to psp2cgc or "
-    "vita3k-shacc, or GE_SHADERS_HEADER to a compiled ge_shaders_gxp.h")
+  if(GE_SHADERS_HEADER)
+    set(GE_SHADERS_INPUT ${GE_SHADERS_HEADER})
+  else()
+    set(GE_SHADERS_INPUT ${GE_SHADERS_PRECOMPILED})
+  endif()
+  if(NOT EXISTS ${GE_SHADERS_INPUT})
+    message(FATAL_ERROR "${GE_SHADERS_INPUT} not found: configure with -DGE_COMPILE_SHADERS=ON to create it")
+  endif()
+
+  # Configure again, and so check again, when a shader source changes
+  file(GLOB GE_SHADER_SOURCES CONFIGURE_DEPENDS gxm_ge/shaders/*.cg gxm_ge/shaders/*.cgh)
+  set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
+    ${GE_SHADER_SOURCES} ${CMAKE_CURRENT_SOURCE_DIR}/gxm_ge/shaders/compile_shaders.py)
+  find_package(Python3 REQUIRED COMPONENTS Interpreter)
+  execute_process(
+    COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/gxm_ge/shaders/compile_shaders.py
+      --check ${GE_SHADERS_INPUT}
+    RESULT_VARIABLE GE_SHADERS_CHECK)
+  if(NOT GE_SHADERS_CHECK EQUAL 0)
+    if(GE_STALE_SHADERS_ERROR)
+      set(GE_STALE_LEVEL FATAL_ERROR)
+    else()
+      set(GE_STALE_LEVEL WARNING)
+    endif()
+    message(${GE_STALE_LEVEL} "${GE_SHADERS_INPUT} does not match the shader sources. Regenerate it "
+      "with -DGE_COMPILE_SHADERS=ON, or configure with -DGE_STALE_SHADERS_ERROR=OFF to only warn.")
+  endif()
+  configure_file(${GE_SHADERS_INPUT} ${GE_SHADERS_DIR}/ge_shaders_gxp.h COPYONLY)
 endif()
 target_sources(adrenaline_user PRIVATE ${GE_SHADERS_DIR}/ge_shaders_gxp.h)
 target_include_directories(adrenaline_user PRIVATE ${GE_SHADERS_DIR})

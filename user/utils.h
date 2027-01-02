@@ -19,8 +19,10 @@
 #ifndef __UTILS_H__
 #define __UTILS_H__
 
-#include <psp2common/types.h>
 #include <stdint.h>
+
+#include <psp2common/types.h>
+#include <psp2/kernel/dmac.h>
 
 #define ANALOG_CENTER 128
 #define ANALOG_THRESHOLD 64
